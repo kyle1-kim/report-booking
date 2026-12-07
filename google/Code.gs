@@ -10,7 +10,8 @@
 
 const SHEET_NAME = "docs";
 const MAX_DOC_CHARS = 45000;
-const CREATE_KEYS = ["date", "start", "duration", "asap", "kind", "title", "repName", "extra", "urgent", "urgentReason", "status", "createdAt"];
+const AUTH_SHEET = "auth"; // 예약 번호별 비밀번호 해시 (공유 데이터와 분리, 브라우저로 내려가지 않음)
+const CREATE_KEYS = ["pw", "date", "start", "duration", "asap", "kind", "title", "repName", "extra", "urgent", "urgentReason", "status", "createdAt"];
 const STAFF_PATCH_KEYS = ["seenChange", "ack", "ackAt", "updatedAt", "status"];
 
 // ---------- 최초 1회: 편집기에서 setup 실행 ----------
@@ -147,6 +148,76 @@ function hash_(s) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s)));
 }
 
+// ---------- 예약 번호 + 비밀번호 ----------
+function authSheet_() {
+  const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SHEET_ID"));
+  let sh = ss.getSheetByName(AUTH_SHEET);
+  if (!sh) { sh = ss.insertSheet(AUTH_SHEET); sh.getRange(1, 1, 1, 5).setValues([["no", "path", "bid", "salt", "hash"]]); sh.hideSheet(); }
+  return sh;
+}
+function validPw_(pw) { return typeof pw === "string" && pw.length >= 4 && pw.length <= 20; }
+// 새 예약에서 비밀번호를 떼어 내 해시만 따로 저장하고, 공유 데이터에는 예약 번호(no)만 남김 (잠금 안에서 호출)
+function takePasswords_(path, cur, data, required) {
+  const bs = (data && data.bookings) || {}, curB = (cur && cur.bookings) || {};
+  Object.keys(bs).forEach(function (bid) {
+    const b = bs[bid];
+    if (!b || typeof b !== "object" || curB[bid]) { if (b && "pw" in b) delete b.pw; return; }
+    if (!("pw" in b)) { if (required) throw new Error("pw_required"); return; }
+    if (!validPw_(b.pw)) throw new Error("pw_required");
+    const props = PropertiesService.getScriptProperties();
+    const no = Number(props.getProperty("SEQ") || "0") + 1;
+    props.setProperty("SEQ", String(no));
+    const salt = Utilities.getUuid();
+    authSheet_().appendRow([no, path, bid, salt, hash_(salt + b.pw)]);
+    delete b.pw;
+    b.no = no;
+  });
+}
+function findAuth_(no) {
+  const sh = authSheet_(), n = sh.getLastRow();
+  if (n < 2) return null;
+  const rows = sh.getRange(2, 1, n - 1, 5).getValues();
+  for (let i = 0; i < rows.length; i++) if (Number(rows[i][0]) === no) return { path: rows[i][1], bid: rows[i][2], salt: rows[i][3], hash: rows[i][4] };
+  return null;
+}
+// 번호·비밀번호 확인 (10분에 5번 틀리면 그 번호는 잠김)
+function checkPw_(no, pw) {
+  no = Number(no);
+  if (!(no > 0) || typeof pw !== "string") throw new Error("bad_login");
+  const cache = CacheService.getScriptCache(), fk = "fail_" + no;
+  const fails = Number(cache.get(fk) || "0");
+  if (fails >= 5) throw new Error("locked");
+  const a = findAuth_(no);
+  if (!a || hash_(a.salt + pw) !== a.hash) { cache.put(fk, String(fails + 1), 600); throw new Error("bad_login"); }
+  cache.remove(fk);
+  return a;
+}
+function bookingOut_(a, docs) {
+  const d = docs[a.path], b = d && d.bookings && d.bookings[a.bid];
+  if (!b) throw new Error("bad_login");
+  return { uid: a.path.split("/")[1], id: a.bid, booking: b };
+}
+function rbLookup(req) {
+  req = req || {};
+  const a = checkPw_(req.no, req.pw);
+  return bookingOut_(a, readAll_());
+}
+function rbCancel(req) {
+  req = req || {};
+  const a = checkPw_(req.no, req.pw);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const docs = readAll_(), cur = bookingOut_(a, docs).booking;
+    if (["pending", "approved", "called"].indexOf(cur.status) < 0) throw new Error("not_cancellable");
+    const patch = { bookings: {} }; patch.bookings[a.bid] = { status: "cancelled", updatedAt: Date.now() };
+    writeDoc_(a.path, deepMerge_(docs[a.path], patch));
+    bump_();
+  } finally { lock.releaseLock(); }
+  const snap = snapshot_();
+  return { snap: snap, result: bookingOut_(a, snap.docs) };
+}
+
 // ---------- 브라우저에서 부르는 함수 ----------
 function rbPoll(sinceV) {
   const v = version_();
@@ -178,6 +249,7 @@ function rbWrite(req) {
     const docs = readAll_(), cur = docs[path];
     let data = req.data;
     if (!isExec && path.indexOf("requests/") === 0) { data = checkStaffPatch_(cur, data); }
+    if (path.indexOf("requests/") === 0) takePasswords_(path, cur, data, !isExec);
     const next = (mode === "set" && isExec) ? data : deepMerge_(cur || {}, data);
     writeDoc_(path, next);
     bump_();

@@ -20,7 +20,8 @@
       if (!window.google || !google.script || !google.script.run) { rej({ code: "unavailable", message: "no server" }); return; }
       google.script.run.withSuccessHandler(res).withFailureHandler(function (e) {
         var m = String((e && e.message) || e || "");
-        rej({ code: /forbidden/.test(m) ? "permission_denied" : /tool_error/.test(m) ? "tool_error" : /too_large/.test(m) ? "invalid_argument" : "unavailable", message: m });
+        var own = /(bad_login|locked|not_cancellable|pw_required)/.exec(m);
+        rej({ code: own ? own[1] : /forbidden/.test(m) ? "permission_denied" : /tool_error/.test(m) ? "tool_error" : /too_large/.test(m) ? "invalid_argument" : "unavailable", message: m });
       })[fn](arg);
     });
   }
@@ -95,11 +96,18 @@
     callTool: function (server, tool, args) { return call("rbCalendar", { key: CFG.execKey, tool: tool, args: args }); },
   };
 
+  // ---- 예약 번호 + 비밀번호로 조회·취소 (다른 기기에서도) ----
+  var rbAuth = {
+    lookup: function (no, pw) { return call("rbLookup", { no: Number(no), pw: String(pw) }); },
+    cancel: function (no, pw) { return call("rbCancel", { no: Number(no), pw: String(pw) }).then(function (r) { apply(r.snap); return r.result; }); },
+  };
+
   window.claude = {
     use: function (name) {
       if (name === "db") return Promise.resolve(db);
       if (name === "user") return Promise.resolve(user);
       if (name === "mcp") return Promise.resolve(CFG.isExec ? mcp : null);
+      if (name === "rbAuth") return Promise.resolve(rbAuth);
       return Promise.resolve(null);
     },
   };
