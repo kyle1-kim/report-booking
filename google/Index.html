@@ -21,7 +21,7 @@
       if (!window.google || !google.script || !google.script.run) { rej({ code: "unavailable", message: "no server" }); return; }
       google.script.run.withSuccessHandler(res).withFailureHandler(function (e) {
         var m = String((e && e.message) || e || "");
-        var own = /(bad_login|locked|not_cancellable|pw_required)/.exec(m);
+        var own = /(bad_login|locked|not_cancellable|pw_required|bad_mail)/.exec(m);
         rej({ code: own ? own[1] : /forbidden/.test(m) ? "permission_denied" : /tool_error/.test(m) ? "tool_error" : /too_large/.test(m) ? "invalid_argument" : "unavailable", message: m });
       })[fn](arg);
     });
@@ -100,6 +100,7 @@
   // ---- 이름 + 비밀번호로 조회·취소 (다른 기기에서도) ----
   var rbAuth = {
     lookup: function (name, pw) { return call("rbLookup", { name: String(name), pw: String(pw) }).then(function (r) { return r.items; }); },
+    setMail: function (name, pw, uid, id, mail) { return call("rbSetMail", { name: String(name), pw: String(pw), uid: uid, id: id, mail: String(mail || "") }); },
     cancel: function (name, pw, uid, id) { return call("rbCancel", { name: String(name), pw: String(pw), uid: uid, id: id }).then(function (r) { apply(r.snap); return r.items; }); },
   };
 
@@ -439,6 +440,10 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .calok { color: var(--ok); font-weight: 500; }
 .lookrow { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto; gap: 8px; }
 .lookrow .btn { min-height: 40px; }
+.mailline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 6px; }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.mailedit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-top: 6px; }
+.mailedit input { height: 36px; font-size: 15px; }
 .lookhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .rno { font-weight: 700; color: var(--ink); }
 .fnote { font-size: 12px; font-weight: 400; color: var(--muted); }
@@ -852,13 +857,37 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
           try { L.items = await S.pwAuth.cancel(L.name, L.pw, it.uid, it.id); S.lookupConfirm = null; toast(`${seqLabel(b) || "선택한"} 예약을 취소했습니다.`); render(); }
           catch (err) { toast(lookupErr(err)); }
         } }, confirm ? "정말 취소할까요? 한 번 더 누르기" : "예약 취소")] : [];
-        return bookingRow(b, { private: true, actions: acts });
+        const row = bookingRow(b, { private: true, actions: acts });
+        row.querySelector(":scope > div:last-child").append(mailLine(L, it, b));
+        return row;
       });
       p.append(h("div", { class: "lookhead" }, h("b", {}, `${L.name}님의 예약 ${L.items.length}건`),
         h("button", { type: "button", class: "btn small", onclick: () => { S.lookup = null; S.lookupConfirm = null; if ($("lkPw")) $("lkPw").value = ""; render(); } }, "닫기")));
       p.append(rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, "오늘 이후의 예약이 없습니다."));
     }
     return p;
+  }
+  // 조회한 예약의 알림 메일 확인·수정 (확정되면 이 주소로 메일이 감)
+  function mailLine(L, it, b) {
+    const key = it.uid + "/" + it.id, editing = S.mailEdit === key;
+    if (!editing) return h("div", { class: "mailline" },
+      h("span", {}, it.mail ? `알림 메일: ${it.mail}` : "알림 메일 없음"),
+      h("button", { type: "button", class: "linkbtn", onclick: () => { S.mailEdit = key; render(); setTimeout(() => $("mailIn") && $("mailIn").focus(), 0); } }, it.mail ? "수정" : "추가"));
+    const inp = h("input", { type: "email", id: "mailIn", maxlength: "100", placeholder: "예: name@company.com", value: keep("mailIn", it.mail || ""), "aria-label": "알림 메일" });
+    const save = async (e) => {
+      e.preventDefault();
+      const v = inp.value.trim();
+      if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { toast("메일 주소 형식을 확인해 주세요."); return; }
+      try {
+        const r = await S.pwAuth.setMail(L.name, L.pw, it.uid, it.id, v);
+        L.items = r.items; S.mailEdit = null;
+        toast(!v ? "알림 메일을 지웠습니다." : r.sent ? "메일을 저장하고, 이미 확정된 예약이라 확정 메일을 바로 보냈습니다." : "메일을 저장했습니다. 확정되면 이 주소로 알려 드립니다.", 5000);
+        render();
+      } catch (err) { toast(err && err.code === "bad_mail" ? "메일 주소 형식을 확인해 주세요." : lookupErr(err)); }
+    };
+    return h("form", { class: "mailedit", onsubmit: save }, inp,
+      h("button", { type: "submit", class: "btn small" }, "저장"),
+      h("button", { type: "button", class: "btn small", onclick: () => { S.mailEdit = null; render(); } }, "취소"));
   }
   function lookupErr(err) {
     const c = err && err.code;
@@ -949,7 +978,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       prev.urg ? h("label", { class: "f full" }, "긴급 사유", h("input", { type: "text", id: "fWhy", maxlength: "120", placeholder: "예: 오늘 17시 고객사 회신 기한", value: prev.why })) : null,
       S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "비밀번호 ", h("em", { class: "reqm" }, "필수"), h("small", { class: "fnote" }, " 다른 기기에서도 이름과 비밀번호로 조회·취소할 수 있습니다")),
         h("input", { type: "password", id: "fPw", maxlength: "20", minlength: "4", placeholder: "4자 이상", autocomplete: "new-password", value: prev.pw, ...req })) : null,
-      S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "알림 받을 메일 (선택)", h("small", { class: "fnote" }, " 확정·시간 변경·반려·호출 소식을 보내 드립니다. 다른 사람에게는 보이지 않습니다")),
+      S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "알림 받을 메일 (선택)", h("small", { class: "fnote" }, " 확정되면 확정 시간을 메일로 알려 드립니다. 다른 사람에게는 보이지 않습니다")),
         h("input", { type: "email", id: "fMail", maxlength: "100", placeholder: "예: name@company.com", autocomplete: "email", inputmode: "email", value: prev.mail, ...req })) : null
     );
     left.append(form);

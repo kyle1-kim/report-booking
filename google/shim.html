@@ -20,7 +20,7 @@
       if (!window.google || !google.script || !google.script.run) { rej({ code: "unavailable", message: "no server" }); return; }
       google.script.run.withSuccessHandler(res).withFailureHandler(function (e) {
         var m = String((e && e.message) || e || "");
-        var own = /(bad_login|locked|not_cancellable|pw_required)/.exec(m);
+        var own = /(bad_login|locked|not_cancellable|pw_required|bad_mail)/.exec(m);
         rej({ code: own ? own[1] : /forbidden/.test(m) ? "permission_denied" : /tool_error/.test(m) ? "tool_error" : /too_large/.test(m) ? "invalid_argument" : "unavailable", message: m });
       })[fn](arg);
     });
@@ -99,6 +99,7 @@
   // ---- 이름 + 비밀번호로 조회·취소 (다른 기기에서도) ----
   var rbAuth = {
     lookup: function (name, pw) { return call("rbLookup", { name: String(name), pw: String(pw) }).then(function (r) { return r.items; }); },
+    setMail: function (name, pw, uid, id, mail) { return call("rbSetMail", { name: String(name), pw: String(pw), uid: uid, id: id, mail: String(mail || "") }); },
     cancel: function (name, pw, uid, id) { return call("rbCancel", { name: String(name), pw: String(pw), uid: uid, id: id }).then(function (r) { apply(r.snap); return r.items; }); },
   };
 

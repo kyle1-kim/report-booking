@@ -192,8 +192,9 @@ function checkPw_(name, pw) {
   const fails = Number(cache.get(fk) || "0");
   if (fails >= 5) throw new Error("locked");
   const sh = authSheet_(), n = sh.getLastRow();
-  const rows = n >= 2 ? sh.getRange(2, 1, n - 1, 5).getValues() : [];
-  const hits = rows.filter(function (r) { return r[0] === key && hash_(r[3] + pw) === r[4]; }).map(function (r) { return { path: r[1], bid: r[2] }; });
+  const rows = n >= 2 ? sh.getRange(2, 1, n - 1, 6).getValues() : [];
+  const hits = [];
+  rows.forEach(function (r, i) { if (r[0] === key && hash_(r[3] + pw) === r[4]) hits.push({ path: r[1], bid: r[2], mail: String(r[5] || ""), row: i + 2 }); });
   if (!hits.length) { cache.put(fk, String(fails + 1), 600); throw new Error("bad_login"); }
   cache.remove(fk);
   return hits;
@@ -202,13 +203,28 @@ function itemsOut_(hits, docs) {
   const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
   return hits.map(function (a) {
     const d = docs[a.path], b = d && d.bookings && d.bookings[a.bid];
-    return b ? { uid: a.path.split("/")[1], id: a.bid, booking: b } : null;
+    return b ? { uid: a.path.split("/")[1], id: a.bid, booking: b, mail: a.mail } : null;
   }).filter(function (x) { return x && x.booking.date >= today; })
     .sort(function (x, y) { return (x.booking.date + x.booking.start).localeCompare(y.booking.date + y.booking.start); });
 }
 function rbLookup(req) {
   req = req || {};
   return { items: itemsOut_(checkPw_(req.name, req.pw), readAll_()) };
+}
+// 이름·비밀번호로 확인한 뒤 알림 메일을 고치거나 지움. 이미 확정된 예약이면 확정 메일을 바로 보냄
+function rbSetMail(req) {
+  req = req || {};
+  const hits = checkPw_(req.name, req.pw);
+  const a = hits.filter(function (h) { return h.path === "requests/" + req.uid && h.bid === req.id; })[0];
+  if (!a) throw new Error("bad_login");
+  const mail = String(req.mail || "").trim();
+  if (mail && !validMail_(mail)) throw new Error("bad_mail");
+  authSheet_().getRange(a.row, 6).setValue(mail);
+  a.mail = mail;
+  const docs = readAll_(), b = docs[a.path] && docs[a.path].bookings && docs[a.path].bookings[a.bid];
+  let sent = false;
+  if (mail && b && ["approved", "called"].indexOf(b.status) >= 0) { sendMail_(confirmMail_(b, mail)); sent = true; }
+  return { items: itemsOut_(hits, docs), sent: sent };
 }
 function rbCancel(req) {
   req = req || {};
@@ -286,31 +302,22 @@ function mailOf_(path, bid) {
   for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === path && rows[i][2] === bid) return String(rows[i][5] || "");
   return "";
 }
-// 관리자가 바꾼 상태를 보고 보낼 메일을 고름: 확정 / 반려 / 호출 / 취소
+// 관리자가 '승인 대기 → 확정'으로 바꾼 예약에만 확정 메일을 보냄
 function mailsFor_(path, before, next, data) {
   const out = [], bs = (data && data.bookings) || {};
   Object.keys(bs).forEach(function (bid) {
     const a = (before.bookings || {})[bid], b = (next.bookings || {})[bid];
     if (!a || !b || a.status === b.status) return;
-    const title = "[" + (b.kind || "소통") + "] " + (b.title || "");
-    let subject = "", body = "";
-    if (a.status === "pending" && b.status === "approved") {
-      subject = "확정되었습니다 · " + when_(b);
-      body = title + "\n" + when_(b) + "로 확정되었습니다." + (b.timeChanged ? "\n(요청하신 " + (b.reqStart || "") + "에서 시간이 바뀌었습니다.)" : "") + "\n시간에 맞춰 와 주세요.";
-    } else if (b.status === "rejected") {
-      subject = "반려되었습니다 · " + (b.title || b.kind || "소통 요청");
-      body = title + "\n요청이 반려되었습니다." + (b.rejectNote ? "\n사유: " + b.rejectNote : "") + "\n다른 시간으로 다시 신청해 주세요.";
-    } else if (b.status === "called") {
-      subject = "지금 들어오세요 · " + (b.title || b.kind || "소통");
-      body = title + "\n차례가 되었습니다. 지금 들어오시면 됩니다.";
-    } else if (b.status === "cancelled" && ["approved", "called", "pending"].indexOf(a.status) >= 0) {
-      subject = "취소되었습니다 · " + when_(b);
-      body = title + "\n" + when_(b) + " 일정이 취소되었습니다.";
-    } else return;
+    if (!(a.status === "pending" && b.status === "approved")) return; // 메일은 내가 확정할 때만
     const to = mailOf_(path, bid);
-    if (to) out.push({ to: to, subject: subject, body: body });
+    if (to) out.push(confirmMail_(b, to));
   });
   return out;
+}
+function confirmMail_(b, to) {
+  const title = "[" + (b.kind || "소통") + "] " + (b.title || "");
+  return { to: to, subject: "확정되었습니다 · " + when_(b),
+    body: title + "\n" + when_(b) + "로 확정되었습니다." + (b.timeChanged ? "\n(요청하신 " + (b.reqStart || "") + "에서 시간이 바뀌었습니다.)" : "") + "\n시간에 맞춰 와 주세요." };
 }
 function sendMail_(m) {
   try {
@@ -347,6 +354,7 @@ function rbCalendar(req) {
   if (req.tool === "create_event") {
     const s = Utilities.parseDate(String(args.startTime), tz, "yyyy-MM-dd'T'HH:mm:ss");
     const e = Utilities.parseDate(String(args.endTime), tz, "yyyy-MM-dd'T'HH:mm:ss");
+    // 내 캘린더에만 등록 (참석자 초대 없음)
     const ev = cal.createEvent(String(args.summary || "소통"), s, e, { description: String(args.description || "") });
     return { payload: { id: ev.getId() } };
   }
