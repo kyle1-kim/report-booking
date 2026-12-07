@@ -546,7 +546,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   const S = {
     db: null, user: null, uid: null, isExec: false, mode: "reporter",
     exec: null, execLoaded: false, reqs: {}, reqsLoaded: false,
-    names: {}, selDate: null, selStart: null, dur: null, kind: null, when: "now", calOpen: false, folds: {}, confirmAll: false,
+    names: {}, selDate: null, selStart: null, dur: null, kind: null, when: "now", calOpen: false, folds: {},
     gcal: null, mcp: null, cal: { state: "idle", msg: "", at: 0, events: [] }, offline: false, noDb: false, readOnly: false,
     lastCalled: new Set(),
   };
@@ -1286,18 +1286,6 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
         h("button", { type: "button", class: "btn small ok", disabled: !ok, onclick: () => approveAt(b, r.date, r.start, r.dur) }, ok ? `${relDay(r.date)} ${fmt(r.start)}에 확정` : "빈 시간이 없습니다"),
         h("button", { type: "button", class: "btn small", onclick: () => { retime.delete(k); render(); } }, "돌아가기")));
   }
-  // 요청 시간 그대로 일괄 확정: 겹치는 요청은 건너뜀
-  async function approveAll(list) {
-    S.confirmAll = false;
-    const taken = allBookings().filter((x) => CONFIRMED.includes(x.status));
-    let done = 0, skipped = 0;
-    for (const b of list) {
-      if (clashFor(b.date, b.startM, b.endM - b.startM, b, taken)) { skipped++; continue; }
-      try { await setStatus(b, "approved", { decidedAt: Date.now() }); taken.push(b); done++; } catch (_) { break; }
-    }
-    toast(`✓ ${done}건을 요청 시간대로 확정했습니다.` + (skipped ? ` 시간이 겹치는 ${skipped}건은 남겨 두었습니다. '시간 정해 확정'으로 처리해 주세요.` : ""));
-    render();
-  }
   function fold(key, title, badge, panel) {
     panel.classList.add("inner");
     const d = h("details", { class: "panel fold", open: !!S.folds[key] }, h("summary", {}, h("span", {}, title), badge ? h("span", { class: "fbadge" }, badge) : null), panel);
@@ -1357,12 +1345,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     // 결정이 필요한 것부터: 승인 대기
     if (pend.length) {
       const pp = h("section", { class: "panel attn" }, h("div", { class: "ph" },
-        h("div", {}, h("h2", {}, `승인 대기 ${pend.length}건`), h("div", { class: "sub" }, "요청 시간은 희망 시간입니다. 그대로 확정하거나 내가 시간을 정해 확정합니다. 확정되면 내 캘린더에 등록됩니다.")),
-        pend.length > 1 ? (S.confirmAll
-          ? h("div", { class: "confirm" }, h("span", {}, `${pend.length}건을 요청 시간대로 확정할까요?`),
-              h("button", { type: "button", class: "btn small ok", onclick: () => approveAll(pend) }, "모두 확정"),
-              h("button", { type: "button", class: "btn small", onclick: () => { S.confirmAll = false; render(); } }, "취소"))
-          : h("button", { type: "button", class: "btn", onclick: () => { S.confirmAll = true; render(); } }, `요청 시간대로 전체 확정 (${pend.length})`)) : null));
+        h("div", {}, h("h2", {}, `승인 대기 ${pend.length}건`), h("div", { class: "sub" }, "요청 시간은 희망 시간입니다. 그대로 확정하거나 내가 시간을 정해 확정합니다. 확정되면 내 캘린더에 등록됩니다."))));
       pp.append(h("div", { class: "list" }, pend.map((b) => bookingRow(b, { exec: true, actions: execActions(b) }))));
       left.append(pp);
     }
