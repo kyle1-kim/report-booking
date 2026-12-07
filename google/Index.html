@@ -1441,7 +1441,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (actId && $(actId)) { const el = $(actId); el.focus(); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (_) {} }
     if (S.isExec) resolveNames();
   }
-  function tick() { $("clock").textContent = `${today().replace(/-/g, ".")} (${WD[new Date().getDay()]}) ${fmt(nowMin())}`; }
+  function tick() { $("clock").textContent = `${today().replace(/-/g, ".")} ${WD[new Date().getDay()]}요일`; }
   tick(); setInterval(() => { tick(); const a = document.activeElement; if (!a || !/INPUT|SELECT|TEXTAREA/.test(a.tagName)) render(); }, 30000);
 
 
