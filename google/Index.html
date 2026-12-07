@@ -6,14 +6,10 @@
   // 관리자가 ?view=reporter 로 열면 사용자 화면 미리보기
   if (CFG.isExec && CFG.view === "reporter") { try { history.replaceState(null, "", "#reporter"); } catch (_) { location.hash = "reporter"; } }
 
-  // 이 브라우저의 무작위 ID + 비밀값 (로그인 대신). 저장이 막힌 브라우저에서는 이번 방문 동안만 유지됩니다.
+  // 브라우저에는 아무것도 저장하지 않음: 방문할 때마다 새 임시 ID로 신청하고, 내 예약은 이름 + 비밀번호로만 조회
   function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
-  var ident;
-  try { ident = JSON.parse(localStorage.getItem("rb_ident") || "null"); } catch (_) {}
-  if (!ident || !ident.uid || !ident.secret) {
-    ident = { uid: "g" + rnd(12), secret: rnd(24) };
-    try { localStorage.setItem("rb_ident", JSON.stringify(ident)); } catch (_) {}
-  }
+  try { localStorage.removeItem("rb_ident"); } catch (_) {} // 예전 버전이 남긴 값 정리
+  var ident = { uid: "g" + rnd(12), secret: rnd(24) };
   var auth = { uid: ident.uid, secret: ident.secret, key: CFG.execKey || "" };
 
   function call(fn, arg) {
@@ -994,7 +990,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (S.readOnly || !S.uid) left.append(h("div", { class: "notice" }, !S.uid ? "로그인한 구성원만 예약할 수 있습니다." : "이 페이지에서 예약할 권한이 없습니다. 페이지 소유자에게 '참여자' 권한을 요청하세요."));
 
     // 한 줄 흐름: 내 예약이 있으면 맨 위, 그 아래 소통 요청 (오늘 대기열은 표시하지 않음)
-    const mine = allBookings().filter((b) => b.uid === S.uid && (b.date >= today()) && b.status !== "cancelled")
+    // Google 버전(S.pwAuth)은 브라우저로 사람을 구분하지 않으므로 '내 예약' 대신 이름 + 비밀번호 조회만 씀
+    const mine = S.pwAuth ? [] : allBookings().filter((b) => b.uid === S.uid && (b.date >= today()) && b.status !== "cancelled")
       .sort((a, b) => a.date.localeCompare(b.date) || a.startM - b.startM);
     // 모바일: 찾기 → 내 예약 → 요청 순서로 한 줄. PC(1024px~): 왼쪽 요청, 오른쪽에 찾기·내 예약을 붙여 둠
     const wrap = h("div", { class: "solo" }), side = h("div", { class: "side" });

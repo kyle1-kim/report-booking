@@ -5,14 +5,10 @@
   // 관리자가 ?view=reporter 로 열면 사용자 화면 미리보기
   if (CFG.isExec && CFG.view === "reporter") { try { history.replaceState(null, "", "#reporter"); } catch (_) { location.hash = "reporter"; } }
 
-  // 이 브라우저의 무작위 ID + 비밀값 (로그인 대신). 저장이 막힌 브라우저에서는 이번 방문 동안만 유지됩니다.
+  // 브라우저에는 아무것도 저장하지 않음: 방문할 때마다 새 임시 ID로 신청하고, 내 예약은 이름 + 비밀번호로만 조회
   function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
-  var ident;
-  try { ident = JSON.parse(localStorage.getItem("rb_ident") || "null"); } catch (_) {}
-  if (!ident || !ident.uid || !ident.secret) {
-    ident = { uid: "g" + rnd(12), secret: rnd(24) };
-    try { localStorage.setItem("rb_ident", JSON.stringify(ident)); } catch (_) {}
-  }
+  try { localStorage.removeItem("rb_ident"); } catch (_) {} // 예전 버전이 남긴 값 정리
+  var ident = { uid: "g" + rnd(12), secret: rnd(24) };
   var auth = { uid: ident.uid, secret: ident.secret, key: CFG.execKey || "" };
 
   function call(fn, arg) {

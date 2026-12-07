@@ -878,7 +878,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (S.readOnly || !S.uid) left.append(h("div", { class: "notice" }, !S.uid ? "로그인한 구성원만 예약할 수 있습니다." : "이 페이지에서 예약할 권한이 없습니다. 페이지 소유자에게 '참여자' 권한을 요청하세요."));
 
     // 한 줄 흐름: 내 예약이 있으면 맨 위, 그 아래 소통 요청 (오늘 대기열은 표시하지 않음)
-    const mine = allBookings().filter((b) => b.uid === S.uid && (b.date >= today()) && b.status !== "cancelled")
+    // Google 버전(S.pwAuth)은 브라우저로 사람을 구분하지 않으므로 '내 예약' 대신 이름 + 비밀번호 조회만 씀
+    const mine = S.pwAuth ? [] : allBookings().filter((b) => b.uid === S.uid && (b.date >= today()) && b.status !== "cancelled")
       .sort((a, b) => a.date.localeCompare(b.date) || a.startM - b.startM);
     // 모바일: 찾기 → 내 예약 → 요청 순서로 한 줄. PC(1024px~): 왼쪽 요청, 오른쪽에 찾기·내 예약을 붙여 둠
     const wrap = h("div", { class: "solo" }), side = h("div", { class: "side" });
