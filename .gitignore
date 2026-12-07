@@ -1,4 +1,4 @@
-# 테스트용 임시 페이지
+# 테스트·미리보기용 임시 페이지
 _test*.html
 _g*.html
 
@@ -12,3 +12,4 @@ _g*.html
 *.secret
 secrets/
 .env
+_preview*.html
