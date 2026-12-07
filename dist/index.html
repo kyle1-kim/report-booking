@@ -349,25 +349,38 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .dot-meet { background: var(--accent); } .dot-done { background: var(--muted); } .dot-pend { background: var(--warn); } .dot-cal { background: #5b6b8c; } .dot-block { background: #a8a29d; }
 .mc-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 8px; }
 .mc-legend span { display: inline-flex; align-items: center; gap: 5px; }
-.dv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 14px; }
-.dv-head b { font-size: 15px; }
-.dv-head span { color: var(--muted); font-size: 13px; }
-.dv-body { position: relative; border-top: 1px solid var(--line); }
-.dv-hr { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
-.dv-hr span { position: absolute; left: 0; top: -8px; font-size: 11px; color: var(--muted); background: var(--bg); padding-right: 6px; width: 56px; }
-.dv-lane { position: absolute; top: 0; bottom: 0; left: 60px; right: 0; }
-.dv-ev { position: absolute; border-radius: 8px; padding: 4px 8px; overflow: hidden; display: flex; flex-direction: column; gap: 1px; font-size: 13px; line-height: 1.3; box-sizing: border-box; }
-.dv-ev b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dv-ev small { font-size: 11px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dv-ev.tiny { flex-direction: row; align-items: center; gap: 6px; padding: 0 8px; }
-.ev-meet { background: var(--accent-soft); border-left: 3px solid var(--accent); color: var(--ink); }
-.ev-done { background: var(--sunken); border-left: 3px solid var(--muted); color: var(--muted); }
-.ev-pend { background: var(--surface); border: 1.5px dashed var(--warn); color: var(--ink); }
-.ev-cal { background: #e7ebf3; border-left: 3px solid #5b6b8c; color: #1f2a40; }
-.ev-block { background: repeating-linear-gradient(135deg, var(--sunken) 0 6px, var(--surface) 6px 12px); border-left: 3px solid #a8a29d; color: var(--ink); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev-cal { background: #1f2940; color: #dfe6f5; } }
-.dv-now { position: absolute; left: -4px; right: 0; height: 2px; background: var(--accent); }
-.dv-now::before { content: ""; position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.dv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.dv-head b { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.dv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.dv-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--ink); background: var(--sunken); border-radius: 999px; padding: 3px 9px; }
+.dv-chip i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.dv-none { font-size: 13px; color: var(--muted); }
+.dv-scroll { max-height: 520px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 8px 4px 8px 0; }
+.dv-grid { position: relative; margin-left: 52px; }
+.dv-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.dv-line.half { border-top-style: dashed; opacity: 0.55; }
+.dv-lbl { position: absolute; left: -52px; width: 44px; transform: translateY(-50%); text-align: right; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dv-lane { position: absolute; inset: 0 0 0 6px; }
+.dv-ev { position: absolute; border-radius: 6px; padding: 5px 8px 5px 10px; overflow: hidden; box-sizing: border-box; font-size: 13px; line-height: 1.3; cursor: default; }
+.dv-ev::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--bar, transparent); }
+.dv-ev .t { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-ev .m { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.dv-ev.sm { padding-top: 3px; padding-bottom: 3px; }
+.dv-ev.xs { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; font-size: 12px; }
+.dv-ev.xs .t { flex: 1 1 auto; min-width: 0; order: 2; }
+.dv-ev.xs .m { margin: 0; order: 1; flex: 0 0 auto; }
+.dv-ev.split .m { display: none; }
+.dv-ev.split.xs .m { display: none; }
+.ev-meet { background: var(--accent-soft); --bar: var(--accent); }
+.ev-done { background: var(--sunken); --bar: var(--muted); color: var(--muted); }
+.ev-done .t { text-decoration: line-through; text-decoration-thickness: 1px; }
+.ev-pend { background: var(--surface); box-shadow: inset 0 0 0 1px var(--warn); --bar: var(--warn); }
+.ev-pend .t { font-weight: 600; }
+.ev-cal { background: #edf0f6; --bar: #5b6b8c; }
+.ev-block { background: repeating-linear-gradient(135deg, var(--sunken) 0 5px, var(--surface) 5px 10px); --bar: #a8a29d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev-cal { background: #1f2940; } }
+.dv-now { position: absolute; left: -6px; right: 0; height: 0; border-top: 2px solid var(--accent); z-index: 2; pointer-events: none; }
+.dv-now::before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .timepick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .timepick select { width: auto; flex: 0 0 auto; padding-right: 28px; }
 .timepick .unit { font-size: 14px; color: var(--ink); margin-right: 4px; }
@@ -1302,13 +1315,13 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     for (const b of allBookings()) {
       if (b.date !== d || !["pending", "approved", "called", "in_progress", "done"].includes(b.status)) continue;
       items.push({ sm: b.startM, em: b.endM, kind: b.status === "pending" ? "pend" : b.status === "done" ? "done" : "meet",
-        title: `[${kindOf(b)}] ${b.title || kindOf(b)}`, sub: (b.status === "pending" ? "승인 대기 · " : "") + nameOf(b.uid) });
+        title: b.title || kindOf(b), sub: [b.status === "pending" ? "승인 대기" : b.status === "called" ? "호출됨" : b.status === "in_progress" ? "진행 중" : "", kindOf(b), nameOf(b.uid)].filter(Boolean).join(" · ") });
     }
     const evs = S.cal.events.filter((e) => e.date === d);
-    if (evs.length) evs.forEach((e) => items.push({ sm: e.sm, em: e.em, kind: "cal", title: e.summary || "구글 캘린더 일정", sub: "구글 캘린더" }));
-    else blocks().filter((x) => x.gcal && x.date === d).forEach((x) => items.push({ sm: x.startM, em: x.endM, kind: "cal", title: "구글 캘린더 일정", sub: "구글 캘린더" }));
+    if (evs.length) evs.forEach((e) => items.push({ sm: e.sm, em: e.em, kind: "cal", title: e.summary || "구글 캘린더 일정", sub: "" }));
+    else blocks().filter((x) => x.gcal && x.date === d).forEach((x) => items.push({ sm: x.startM, em: x.endM, kind: "cal", title: "구글 캘린더 일정", sub: "" }));
     const labels = loadLabels();
-    blocks().filter((x) => !x.gcal && x.date === d).forEach((x) => items.push({ sm: x.startM, em: x.endM, kind: "block", title: labels[x.id] || (x.label && x.label !== "임원 일정" ? x.label : "내 일정"), sub: "예약 불가 시간" }));
+    blocks().filter((x) => !x.gcal && x.date === d).forEach((x) => items.push({ sm: x.startM, em: x.endM, kind: "block", title: labels[x.id] || (x.label && x.label !== "임원 일정" ? x.label : "내 일정"), sub: "예약 불가" }));
     return items.sort((a, b) => a.sm - b.sm || b.em - a.em);
   }
   function renderMyCal() {
@@ -1347,10 +1360,13 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     let from = DAY_START, to = DAY_END;
     its.forEach((x) => { from = Math.min(from, Math.floor(x.sm / 60) * 60); to = Math.max(to, Math.ceil(x.em / 60) * 60); });
     from = Math.max(0, from); to = Math.min(24 * 60, to);
-    const PX = 48 / 60; // 1시간 = 48px
-    const body = h("div", { class: "dv-body", style: `height:${(to - from) * PX}px` });
-    for (let m = from; m <= to; m += 60) {
-      body.append(h("div", { class: "dv-hr", style: `top:${(m - from) * PX}px` }, h("span", {}, m === 12 * 60 ? "정오" : `${m < 720 ? "오전" : "오후"} ${(Math.floor(m / 60) % 12) || 12}시`)));
+    const PX = 56 / 60; // 1시간 = 56px, 15분 = 14px
+    const hourLabel = (m) => { const hh = Math.floor(m / 60); return hh === 12 ? "정오" : `${hh < 12 ? "오전" : "오후"} ${hh % 12 || 12}시`; };
+    const grid2 = h("div", { class: "dv-grid", style: `height:${(to - from) * PX}px` });
+    for (let m = from; m <= to; m += 30) {
+      const full = m % 60 === 0;
+      grid2.append(h("div", { class: "dv-line" + (full ? "" : " half"), style: `top:${(m - from) * PX}px` }));
+      if (full && m < to) grid2.append(h("div", { class: "dv-lbl", style: `top:${(m - from) * PX}px` }, hourLabel(m)));
     }
     // 겹치는 일정은 나란히: 겹침 묶음마다 칸을 나눔
     let group = [], groupEnd = -1;
@@ -1364,18 +1380,25 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (group.length) flush();
     const lane = h("div", { class: "dv-lane" });
     its.forEach((x) => {
-      const top = (Math.max(x.sm, from) - from) * PX, ht = Math.max(18, (Math.min(x.em, to) - Math.max(x.sm, from)) * PX - 2);
-      lane.append(h("div", { class: "dv-ev ev-" + x.kind + (ht < 34 ? " tiny" : ""), title: `${fmt(x.sm)}–${fmt(x.em)} ${x.title} · ${x.sub}`,
-        style: `top:${top}px;height:${ht}px;left:calc(${(100 / x.cols) * x.col}% + 2px);width:calc(${100 / x.cols}% - 4px)` },
-        h("b", {}, x.title), h("small", {}, `${fmt(x.sm)}–${fmt(x.em)} · ${x.sub}`)));
+      const top = (Math.max(x.sm, from) - from) * PX + 1, ht = Math.max(13, (Math.min(x.em, to) - Math.max(x.sm, from)) * PX - 2);
+      const size = ht < 26 ? " xs" : ht < 44 ? " sm" : "";
+      const time = `${fmt(x.sm)}–${fmt(x.em)}`;
+      lane.append(h("div", { class: "dv-ev ev-" + x.kind + size + (x.cols > 1 ? " split" : ""), title: [time, x.title, x.sub].filter(Boolean).join(" · "),
+        style: `top:${top}px;height:${ht}px;left:calc(${(100 / x.cols) * x.col}% + ${x.col ? 2 : 0}px);width:calc(${100 / x.cols}% - ${x.cols > 1 ? 3 : 0}px)` },
+        h("div", { class: "t" }, x.title), h("div", { class: "m" }, size === " xs" ? fmt(x.sm) : [time, x.sub].filter(Boolean).join(" · "))));
     });
     if (d === t) { const nm = nowMin(); if (nm >= from && nm <= to) lane.append(h("div", { class: "dv-now", style: `top:${(nm - from) * PX}px` })); }
-    body.append(lane);
+    grid2.append(lane);
+    const scroller = h("div", { class: "dv-scroll" }, grid2);
+    // 처음 열 때 지금 시각(오늘) 또는 첫 일정 근처로 스크롤
+    const focusM = d === t ? nowMin() - 60 : (its[0] ? its[0].sm - 30 : DAY_START);
+    requestAnimationFrame(() => { if (scroller.isConnected && !scroller.dataset.done) { scroller.scrollTop = Math.max(0, (focusM - from) * PX); scroller.dataset.done = "1"; } });
     const meetN = its.filter((x) => x.kind === "meet" || x.kind === "done").length, pendN = its.filter((x) => x.kind === "pend").length, otherN = its.length - meetN - pendN;
+    const chip = (n, label, k) => n ? h("span", { class: "dv-chip" }, h("i", { class: "dot-" + k }), `${label} ${n}`) : null;
     const day = h("div", { class: "dv" },
       h("div", { class: "dv-head" }, h("b", {}, fullDay(d)),
-        h("span", {}, its.length ? [meetN ? `미팅 ${meetN}` : "", pendN ? `승인 대기 ${pendN}` : "", otherN ? `일정 ${otherN}` : ""].filter(Boolean).join(" · ") : "일정 없음")),
-      body);
+        its.length ? h("div", { class: "dv-chips" }, chip(meetN, "미팅", "meet"), chip(pendN, "승인 대기", "pend"), chip(otherN, "일정", "cal")) : h("span", { class: "dv-none" }, "일정 없음")),
+      scroller);
     p.append(h("div", { class: "mycal" }, cal, day));
     return p;
   }
