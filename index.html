@@ -121,6 +121,7 @@ button.sbadge:disabled { cursor: default; opacity: 1; }
 /* Main grid */
 main { padding-block: 0 48px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px 48px; align-items: start; }
+@media (min-width: 1024px) { .cols > :last-child { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 8px; } }
 .panel { background: transparent; border: 0; border-top: 2px solid var(--ink); border-radius: 0; padding: 16px 0 4px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .stack { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
 .panel h2 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
@@ -280,7 +281,16 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .sb-text small { font-size: 12px; color: var(--muted); }
 .sb-text b { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .sendbar .btn.primary { padding: 12px 20px; font-size: 15px; min-height: 44px; }
-.solo { max-width: 760px; display: flex; flex-direction: column; gap: 36px; }
+.solo { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+.solo > .side { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+/* PC: 왼쪽 신청, 오른쪽 내 예약 (스크롤해도 따라옴) */
+@media (min-width: 1024px) {
+  .solo.has-side { max-width: none; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 0 56px; align-items: start; }
+  .solo.has-side > .side { grid-column: 2; grid-row: 1; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 8px; }
+  .solo.has-side > .panel { grid-column: 1; grid-row: 1; }
+  .solo.has-side > .side .lookrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+}
+@media (min-width: 1280px) { .solo.has-side { grid-template-columns: minmax(0, 1.75fr) minmax(360px, 1fr); gap: 0 72px; } }
 @media (max-width: 600px) {
   .picks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .band { padding-block: 4px 20px; }
@@ -840,14 +850,16 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     // 한 줄 흐름: 내 예약이 있으면 맨 위, 그 아래 소통 요청 (오늘 대기열은 표시하지 않음)
     const mine = allBookings().filter((b) => b.uid === S.uid && (b.date >= today()) && b.status !== "cancelled")
       .sort((a, b) => a.date.localeCompare(b.date) || a.startM - b.startM);
-    const wrap = h("div", { class: "solo" });
-    if (S.pwAuth) wrap.append(renderLookup());
+    // 모바일: 찾기 → 내 예약 → 요청 순서로 한 줄. PC(1024px~): 왼쪽 요청, 오른쪽에 찾기·내 예약을 붙여 둠
+    const wrap = h("div", { class: "solo" }), side = h("div", { class: "side" });
+    if (S.pwAuth) side.append(renderLookup());
     if (mine.length) {
-      wrap.append(h("section", { class: "panel" }, h("div", {}, h("h2", {}, `내 예약 ${mine.length}건`), h("div", { class: "sub" }, "차례가 되면 이 화면에 호출 알림이 뜹니다. 서서 기다리지 않으셔도 됩니다.")),
+      side.append(h("section", { class: "panel" }, h("div", {}, h("h2", {}, `내 예약 ${mine.length}건`), h("div", { class: "sub" }, "차례가 되면 이 화면에 호출 알림이 뜹니다. 서서 기다리지 않으셔도 됩니다.")),
         h("div", { class: "list" }, mine.map((b) => bookingRow(b, {
           actions: ["pending", "approved"].includes(b.status) ? [h("button", { type: "button", class: "btn small danger", onclick: () => cancelMine(b) }, "예약 취소")] : [],
         })))));
     }
+    if (side.childNodes.length) { wrap.classList.add("has-side"); wrap.append(side); }
     wrap.append(left);
     return wrap;
   }
