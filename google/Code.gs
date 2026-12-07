@@ -11,7 +11,7 @@
 const SHEET_NAME = "docs";
 const MAX_DOC_CHARS = 45000;
 const AUTH_SHEET = "auth"; // 이름별 비밀번호 해시 (공유 데이터와 분리, 브라우저로 내려가지 않음)
-const CREATE_KEYS = ["pw", "date", "start", "duration", "asap", "kind", "title", "repName", "extra", "urgent", "urgentReason", "status", "createdAt"];
+const CREATE_KEYS = ["pw", "mail", "date", "start", "duration", "asap", "kind", "title", "repName", "extra", "urgent", "urgentReason", "status", "createdAt"];
 const STAFF_PATCH_KEYS = ["seenChange", "ack", "ackAt", "updatedAt", "status"];
 
 // ---------- 최초 1회: 편집기에서 setup 실행 ----------
@@ -153,17 +153,20 @@ function hash_(s) {
 function authSheet_() {
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SHEET_ID"));
   let sh = ss.getSheetByName(AUTH_SHEET);
-  if (!sh) { sh = ss.insertSheet(AUTH_SHEET); sh.getRange(1, 1, 1, 5).setValues([["name", "path", "bid", "salt", "hash"]]); sh.hideSheet(); }
+  if (!sh) { sh = ss.insertSheet(AUTH_SHEET); sh.getRange(1, 1, 1, 6).setValues([["name", "path", "bid", "salt", "hash", "mail"]]); sh.hideSheet(); }
   return sh;
 }
 function nameKey_(s) { return String(s || "").trim().split(/\s+/)[0].slice(0, 20); }
+function validMail_(m) { return typeof m === "string" && m.length <= 100 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.trim()); }
 function validPw_(pw) { return typeof pw === "string" && pw.length >= 4 && pw.length <= 20; }
 // 새 예약에서 비밀번호를 떼어 내 해시만 따로 저장하고, 공유 데이터에는 그날의 신청 순번(seq)만 남김 (잠금 안에서 호출)
 function takePasswords_(path, cur, data, required, docs) {
   const bs = (data && data.bookings) || {}, curB = (cur && cur.bookings) || {};
   Object.keys(bs).forEach(function (bid) {
     const b = bs[bid];
-    if (!b || typeof b !== "object" || curB[bid]) { if (b && "pw" in b) delete b.pw; return; }
+    if (!b || typeof b !== "object" || curB[bid]) { if (b) { delete b.pw; delete b.mail; } return; }
+    const mail = validMail_(b.mail) ? String(b.mail).trim() : "";
+    delete b.mail;
     if (!("pw" in b)) { if (required) throw new Error("pw_required"); return; }
     if (!validPw_(b.pw) || !nameKey_(b.repName)) throw new Error("pw_required");
     let seq = 0; // 같은 날짜로 들어온 신청 수 + 1
@@ -173,7 +176,7 @@ function takePasswords_(path, cur, data, required, docs) {
       Object.keys(all).forEach(function (k) { if (all[k] && all[k].date === b.date) seq = Math.max(seq, Number(all[k].seq) || 1); });
     });
     const salt = Utilities.getUuid();
-    authSheet_().appendRow([nameKey_(b.repName), path, bid, salt, hash_(salt + b.pw)]);
+    authSheet_().appendRow([nameKey_(b.repName), path, bid, salt, hash_(salt + b.pw), mail]);
     delete b.pw;
     b.seq = seq + 1;
     if (!docs[path]) docs[path] = { bookings: {} };
@@ -250,18 +253,72 @@ function rbWrite(req) {
     }
   } else throw new Error("forbidden");
 
+  let mails = [];
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const docs = readAll_(), cur = docs[path];
+    const before = JSON.parse(JSON.stringify(cur || {}));
     let data = req.data;
     if (!isExec && path.indexOf("requests/") === 0) { data = checkStaffPatch_(cur, data); }
     if (path.indexOf("requests/") === 0) takePasswords_(path, cur, data, !isExec, docs);
     const next = (mode === "set" && isExec) ? data : deepMerge_(cur || {}, data);
     writeDoc_(path, next);
     bump_();
+    if (isExec && path.indexOf("requests/") === 0) mails = mailsFor_(path, before, next, data);
   } finally { lock.releaseLock(); }
+  mails.forEach(sendMail_);
   return snapshot_();
+}
+
+// ---------- 메일 알림 (메일 주소는 숨긴 auth 탭에만 있음) ----------
+const WD_ = ["일", "월", "화", "수", "목", "금", "토"];
+function when_(b) {
+  const p = String(b.date).split("-"), d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  const sm = String(b.start).split(":"), s = Number(sm[0]) * 60 + Number(sm[1]), e = s + (Number(b.duration) || 15);
+  const hm = function (m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + (m % 60)).slice(-2); };
+  return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + WD_[d.getDay()] + "요일 " + hm(s) + "–" + hm(e);
+}
+function mailOf_(path, bid) {
+  const sh = authSheet_(), n = sh.getLastRow();
+  if (n < 2) return "";
+  const rows = sh.getRange(2, 1, n - 1, 6).getValues();
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i][1] === path && rows[i][2] === bid) return String(rows[i][5] || "");
+  return "";
+}
+// 관리자가 바꾼 상태를 보고 보낼 메일을 고름: 확정 / 반려 / 호출 / 취소
+function mailsFor_(path, before, next, data) {
+  const out = [], bs = (data && data.bookings) || {};
+  Object.keys(bs).forEach(function (bid) {
+    const a = (before.bookings || {})[bid], b = (next.bookings || {})[bid];
+    if (!a || !b || a.status === b.status) return;
+    const title = "[" + (b.kind || "소통") + "] " + (b.title || "");
+    let subject = "", body = "";
+    if (a.status === "pending" && b.status === "approved") {
+      subject = "확정되었습니다 · " + when_(b);
+      body = title + "\n" + when_(b) + "로 확정되었습니다." + (b.timeChanged ? "\n(요청하신 " + (b.reqStart || "") + "에서 시간이 바뀌었습니다.)" : "") + "\n시간에 맞춰 와 주세요.";
+    } else if (b.status === "rejected") {
+      subject = "반려되었습니다 · " + (b.title || b.kind || "소통 요청");
+      body = title + "\n요청이 반려되었습니다." + (b.rejectNote ? "\n사유: " + b.rejectNote : "") + "\n다른 시간으로 다시 신청해 주세요.";
+    } else if (b.status === "called") {
+      subject = "지금 들어오세요 · " + (b.title || b.kind || "소통");
+      body = title + "\n차례가 되었습니다. 지금 들어오시면 됩니다.";
+    } else if (b.status === "cancelled" && ["approved", "called", "pending"].indexOf(a.status) >= 0) {
+      subject = "취소되었습니다 · " + when_(b);
+      body = title + "\n" + when_(b) + " 일정이 취소되었습니다.";
+    } else return;
+    const to = mailOf_(path, bid);
+    if (to) out.push({ to: to, subject: subject, body: body });
+  });
+  return out;
+}
+function sendMail_(m) {
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) return;
+    const url = ScriptApp.getService().getUrl();
+    MailApp.sendEmail({ to: m.to, subject: "[똑!똑! redcap 3번방] " + m.subject, name: "똑!똑! redcap 3번방",
+      body: m.body + "\n\n" + (url ? "내 예약 보기: " + url + "\n" : "") + "이 메일은 신청할 때 알림 메일을 적어 주셔서 보내 드렸습니다." });
+  } catch (e) { console.error("mail failed", e); }
 }
 
 // ---------- 구글 캘린더 (관리 화면 전용) ----------

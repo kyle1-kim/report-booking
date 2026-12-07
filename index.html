@@ -183,9 +183,9 @@ select.dursel:hover { background: var(--accent-soft); }
 .form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 4px; }
 .form .full { grid-column: 1 / -1; }
 label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 500; min-width: 0; }
-input[type=text], input[type=password], input[type=time], select, textarea { background: var(--sunken); border: 1px solid transparent; border-radius: 8px; padding: 0 12px; height: 40px; width: 100%; min-width: 0; color: var(--ink); font-size: 16px; font-weight: 400; line-height: 1.3; }
+input[type=text], input[type=password], input[type=email], input[type=time], select, textarea { background: var(--sunken); border: 1px solid transparent; border-radius: 8px; padding: 0 12px; height: 40px; width: 100%; min-width: 0; color: var(--ink); font-size: 16px; font-weight: 400; line-height: 1.3; }
 textarea { height: auto; padding: 8px 12px; }
-input[type=text]:focus, input[type=password]:focus, input[type=time]:focus, select:focus, textarea:focus { background: var(--surface); border-color: var(--ink); outline: none; }
+input[type=text]:focus, input[type=password]:focus, input[type=email]:focus, input[type=time]:focus, select:focus, textarea:focus { background: var(--surface); border-color: var(--ink); outline: none; }
 textarea { resize: vertical; min-height: 60px; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink); }
 .picked { font-size: 14px; }
@@ -820,7 +820,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
 
     // ③ 세부 내용 (대표 참석자 이름·직급 필수, 외 N명은 드롭다운)
     const v = (id, d = "") => ($(id) || {}).value ?? d;
-    const prev = { t: v("fTitle"), pw: v("fPw"), name: v("fRepName"), extra: v("fExtra", "0"), urg: !!($("fUrg") || {}).checked, why: v("fWhy") };
+    const prev = { t: v("fTitle"), pw: v("fPw"), mail: v("fMail"), name: v("fRepName"), extra: v("fExtra", "0"), urg: !!($("fUrg") || {}).checked, why: v("fWhy") };
     const req = { oninput: () => updateReq() };
     const form = h("form", { class: "form", id: "bookForm", onsubmit: submitBooking },
       h("div", { class: "sectionlabel full" }, `${n++}. 세부 내용`),
@@ -833,7 +833,9 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       h("label", { class: "check full" }, h("input", { type: "checkbox", id: "fUrg", checked: prev.urg, onchange: () => render() }), "긴급 (승인 시 대기열 앞쪽으로)"),
       prev.urg ? h("label", { class: "f full" }, "긴급 사유", h("input", { type: "text", id: "fWhy", maxlength: "120", placeholder: "예: 오늘 17시 고객사 회신 기한", value: prev.why })) : null,
       S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "비밀번호 ", h("em", { class: "reqm" }, "필수"), h("small", { class: "fnote" }, " 다른 기기에서도 이름과 비밀번호로 조회·취소할 수 있습니다")),
-        h("input", { type: "password", id: "fPw", maxlength: "20", minlength: "4", placeholder: "4자 이상", autocomplete: "new-password", value: prev.pw, ...req })) : null
+        h("input", { type: "password", id: "fPw", maxlength: "20", minlength: "4", placeholder: "4자 이상", autocomplete: "new-password", value: prev.pw, ...req })) : null,
+      S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "알림 받을 메일 (선택)", h("small", { class: "fnote" }, " 확정·시간 변경·반려·호출 소식을 보내 드립니다. 다른 사람에게는 보이지 않습니다")),
+        h("input", { type: "email", id: "fMail", maxlength: "100", placeholder: "예: name@company.com", autocomplete: "email", inputmode: "email", value: prev.mail, ...req })) : null
     );
     left.append(form);
 
@@ -868,7 +870,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   function missingItems() {
     const c = S.reqCtx || {}, val = (id) => (($(id) || {}).value || "").trim();
     return [!S.kind && "용무", !c.nowMode && S.selStart == null && "시작 시간", !S.dur && "소요시간",
-      !val("fRepName") && "대표 참석자", val("fRepName") && val("fRepName").split(/\s+/).length < 2 && "대표 참석자 직급 (이름 뒤에 띄어 쓰기)", !val("fTitle") && "내용", S.pwAuth && val("fPw").length < 4 && "비밀번호 (4자 이상)"].filter(Boolean);
+      !val("fRepName") && "대표 참석자", val("fRepName") && val("fRepName").split(/\s+/).length < 2 && "대표 참석자 직급 (이름 뒤에 띄어 쓰기)", !val("fTitle") && "내용", S.pwAuth && val("fPw").length < 4 && "비밀번호 (4자 이상)", val("fMail") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("fMail")) && "메일 주소 형식"].filter(Boolean);
   }
   function updateReq() {
     const btn = $("reqBtn"), hint = $("reqHint"); if (!btn || !hint) return;
@@ -889,7 +891,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (S.selStart == null || !rangeFree(S.selDate, S.selStart, dur)) { toast("선택한 시간이 이미 찼습니다. 다른 시간을 골라 주세요."); render(); return; }
     const urgent = $("fUrg").checked;
     const b = { date: S.selDate, start: fmt(S.selStart), duration: dur, asap: S.when !== "book", kind: S.kind, title, repName: $("fRepName").value.trim().replace(/\s+/g, " "), extra: Number($("fExtra").value) || 0, urgent, urgentReason: urgent ? (($("fWhy") || {}).value || "").trim() : "", status: "pending", createdAt: Date.now() };
-    if (S.pwAuth) b.pw = $("fPw").value;
+    if (S.pwAuth) { b.pw = $("fPw").value; const mail = (($("fMail") || {}).value || "").trim(); if (mail) b.mail = mail; } // 메일은 서버에만 따로 보관
     const bid = rid();
     try {
       await writeBooking(S.uid, bid, b);
