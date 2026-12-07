@@ -329,6 +329,45 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .linkbtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .mailedit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; margin-top: 6px; }
 .mailedit input { height: 36px; font-size: 15px; }
+/* 내 일정 캘린더 */
+.mycal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 1024px) { .mycal { grid-template-columns: 272px minmax(0, 1fr); gap: 24px; align-items: start; } }
+.mc-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.mc-head b { flex: 1; text-align: center; font-size: 15px; }
+.mc-head .btn { min-height: 30px; padding: 4px 10px; }
+.mc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.mc-wd { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0; }
+.mc-wd.sun, .mc-day.sun .n { color: var(--accent); }
+.mc-day { position: relative; border: 0; background: transparent; border-radius: 10px; aspect-ratio: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font: inherit; cursor: pointer; padding: 0; }
+.mc-day .n { font-size: 14px; font-weight: 600; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; }
+.mc-day:hover { background: var(--sunken); }
+.mc-day.past .n { color: var(--muted); font-weight: 400; }
+.mc-day.today .n { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.mc-day.sel .n { background: var(--ink); color: var(--bg); }
+.mc-day .dots { display: flex; gap: 3px; height: 5px; }
+.mc-day .dots i, .mc-legend i { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+.dot-meet { background: var(--accent); } .dot-done { background: var(--muted); } .dot-pend { background: var(--warn); } .dot-cal { background: #5b6b8c; } .dot-block { background: #a8a29d; }
+.mc-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.mc-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 14px; }
+.dv-head b { font-size: 15px; }
+.dv-head span { color: var(--muted); font-size: 13px; }
+.dv-body { position: relative; border-top: 1px solid var(--line); }
+.dv-hr { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.dv-hr span { position: absolute; left: 0; top: -8px; font-size: 11px; color: var(--muted); background: var(--bg); padding-right: 6px; width: 56px; }
+.dv-lane { position: absolute; top: 0; bottom: 0; left: 60px; right: 0; }
+.dv-ev { position: absolute; border-radius: 8px; padding: 4px 8px; overflow: hidden; display: flex; flex-direction: column; gap: 1px; font-size: 13px; line-height: 1.3; box-sizing: border-box; }
+.dv-ev b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-ev small { font-size: 11px; opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dv-ev.tiny { flex-direction: row; align-items: center; gap: 6px; padding: 0 8px; }
+.ev-meet { background: var(--accent-soft); border-left: 3px solid var(--accent); color: var(--ink); }
+.ev-done { background: var(--sunken); border-left: 3px solid var(--muted); color: var(--muted); }
+.ev-pend { background: var(--surface); border: 1.5px dashed var(--warn); color: var(--ink); }
+.ev-cal { background: #e7ebf3; border-left: 3px solid #5b6b8c; color: #1f2a40; }
+.ev-block { background: repeating-linear-gradient(135deg, var(--sunken) 0 6px, var(--surface) 6px 12px); border-left: 3px solid #a8a29d; color: var(--ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev-cal { background: #1f2940; color: #dfe6f5; } }
+.dv-now { position: absolute; left: -4px; right: 0; height: 2px; background: var(--accent); }
+.dv-now::before { content: ""; position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .timepick { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .timepick select { width: auto; flex: 0 0 auto; padding-right: 28px; }
 .timepick .unit { font-size: 14px; color: var(--ink); margin-right: 4px; }
@@ -439,7 +478,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   const S = {
     db: null, user: null, uid: null, isExec: false, mode: "reporter",
     exec: null, execLoaded: false, reqs: {}, reqsLoaded: false,
-    names: {}, selDate: null, selStart: null, dur: null, kind: null, when: "now", calOpen: false, folds: {},
+    names: {}, selDate: null, selStart: null, dur: null, kind: null, when: "now", calOpen: false, folds: {}, mcMonth: null, mcDay: null,
     gcal: null, mcp: null, cal: { state: "idle", msg: "", at: 0, events: [] }, offline: false, noDb: false, readOnly: false,
     lastCalled: new Set(),
   };
@@ -1257,6 +1296,89 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (q[0]) toast(`다음 차례: ${fmt(q[0].startM)} ${nameOf(q[0].uid)} — '호출'을 눌러 부르세요.`);
   }
 
+  // ---- 내 일정 캘린더 (구글 캘린더처럼: 달력에서 날짜 → 시간대별 일정) ----
+  function dayItems(d) {
+    const items = [];
+    for (const b of allBookings()) {
+      if (b.date !== d || !["pending", "approved", "called", "in_progress", "done"].includes(b.status)) continue;
+      items.push({ sm: b.startM, em: b.endM, kind: b.status === "pending" ? "pend" : b.status === "done" ? "done" : "meet",
+        title: `[${kindOf(b)}] ${b.title || kindOf(b)}`, sub: (b.status === "pending" ? "승인 대기 · " : "") + nameOf(b.uid) });
+    }
+    const evs = S.cal.events.filter((e) => e.date === d);
+    if (evs.length) evs.forEach((e) => items.push({ sm: e.sm, em: e.em, kind: "cal", title: e.summary || "구글 캘린더 일정", sub: "구글 캘린더" }));
+    else blocks().filter((x) => x.gcal && x.date === d).forEach((x) => items.push({ sm: x.startM, em: x.endM, kind: "cal", title: "구글 캘린더 일정", sub: "구글 캘린더" }));
+    const labels = loadLabels();
+    blocks().filter((x) => !x.gcal && x.date === d).forEach((x) => items.push({ sm: x.startM, em: x.endM, kind: "block", title: labels[x.id] || (x.label && x.label !== "임원 일정" ? x.label : "내 일정"), sub: "예약 불가 시간" }));
+    return items.sort((a, b) => a.sm - b.sm || b.em - a.em);
+  }
+  function renderMyCal() {
+    const t = today();
+    if (!S.mcDay) S.mcDay = t;
+    if (!S.mcMonth) S.mcMonth = S.mcDay.slice(0, 7);
+    const [yy, mm] = S.mcMonth.split("-").map(Number);
+    const p = h("section", { class: "panel" }, h("div", {}, h("h2", {}, "내 일정"),
+      h("div", { class: "sub" }, "날짜를 누르면 그날의 미팅과 구글 캘린더 일정을 시간대별로 봅니다.")));
+
+    // 달력
+    const first = new Date(yy, mm - 1, 1), startPad = first.getDay(), nDays = new Date(yy, mm, 0).getDate();
+    const shift = (k) => { const d = new Date(yy, mm - 1 + k, 1); S.mcMonth = dstr(d).slice(0, 7); render(); };
+    const grid = h("div", { class: "mc-grid", role: "grid", "aria-label": `${yy}년 ${mm}월` },
+      WD.map((w, i) => h("div", { class: "mc-wd" + (i === 0 ? " sun" : i === 6 ? " sat" : "") }, w)));
+    for (let i = 0; i < startPad; i++) grid.append(h("div", { class: "mc-pad" }));
+    for (let day = 1; day <= nDays; day++) {
+      const d = `${yy}-${String(mm).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+      const its = dayItems(d), wd = new Date(yy, mm - 1, day).getDay();
+      const dots = [...new Set(its.map((x) => x.kind))].slice(0, 3);
+      grid.append(h("button", { type: "button", class: "mc-day" + (d === S.mcDay ? " sel" : "") + (d === t ? " today" : "") + (d < t ? " past" : "") + (wd === 0 ? " sun" : wd === 6 ? " sat" : ""),
+        "aria-pressed": String(d === S.mcDay), "aria-label": `${mm}월 ${day}일 일정 ${its.length}건`, onclick: () => { S.mcDay = d; render(); } },
+        h("span", { class: "n" }, String(day)), h("span", { class: "dots" }, dots.map((k) => h("i", { class: "dot-" + k })))));
+    }
+    const cal = h("div", { class: "mc-cal" },
+      h("div", { class: "mc-head" },
+        h("button", { type: "button", class: "btn small", "aria-label": "이전 달", onclick: () => shift(-1) }, "‹"),
+        h("b", {}, `${yy}년 ${mm}월`),
+        h("button", { type: "button", class: "btn small", "aria-label": "다음 달", onclick: () => shift(1) }, "›"),
+        h("button", { type: "button", class: "btn small", onclick: () => { S.mcDay = t; S.mcMonth = t.slice(0, 7); render(); } }, "오늘")),
+      grid,
+      h("div", { class: "mc-legend" }, h("span", {}, h("i", { class: "dot-meet" }), "미팅"), h("span", {}, h("i", { class: "dot-pend" }), "승인 대기"), h("span", {}, h("i", { class: "dot-cal" }), "구글 캘린더"), h("span", {}, h("i", { class: "dot-block" }), "예약 불가")));
+
+    // 하루 시간표
+    const d = S.mcDay, its = dayItems(d);
+    let from = DAY_START, to = DAY_END;
+    its.forEach((x) => { from = Math.min(from, Math.floor(x.sm / 60) * 60); to = Math.max(to, Math.ceil(x.em / 60) * 60); });
+    from = Math.max(0, from); to = Math.min(24 * 60, to);
+    const PX = 48 / 60; // 1시간 = 48px
+    const body = h("div", { class: "dv-body", style: `height:${(to - from) * PX}px` });
+    for (let m = from; m <= to; m += 60) {
+      body.append(h("div", { class: "dv-hr", style: `top:${(m - from) * PX}px` }, h("span", {}, m === 12 * 60 ? "정오" : `${m < 720 ? "오전" : "오후"} ${(Math.floor(m / 60) % 12) || 12}시`)));
+    }
+    // 겹치는 일정은 나란히: 겹침 묶음마다 칸을 나눔
+    let group = [], groupEnd = -1;
+    const flush = () => {
+      const cols = [];
+      group.forEach((x) => { let c = cols.findIndex((end) => end <= x.sm); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = x.em; x.col = c; });
+      group.forEach((x) => { x.cols = cols.length; });
+      group = [];
+    };
+    its.forEach((x) => { if (x.sm >= groupEnd && group.length) flush(); group.push(x); groupEnd = Math.max(groupEnd, x.em); });
+    if (group.length) flush();
+    const lane = h("div", { class: "dv-lane" });
+    its.forEach((x) => {
+      const top = (Math.max(x.sm, from) - from) * PX, ht = Math.max(18, (Math.min(x.em, to) - Math.max(x.sm, from)) * PX - 2);
+      lane.append(h("div", { class: "dv-ev ev-" + x.kind + (ht < 34 ? " tiny" : ""), title: `${fmt(x.sm)}–${fmt(x.em)} ${x.title} · ${x.sub}`,
+        style: `top:${top}px;height:${ht}px;left:calc(${(100 / x.cols) * x.col}% + 2px);width:calc(${100 / x.cols}% - 4px)` },
+        h("b", {}, x.title), h("small", {}, `${fmt(x.sm)}–${fmt(x.em)} · ${x.sub}`)));
+    });
+    if (d === t) { const nm = nowMin(); if (nm >= from && nm <= to) lane.append(h("div", { class: "dv-now", style: `top:${(nm - from) * PX}px` })); }
+    body.append(lane);
+    const meetN = its.filter((x) => x.kind === "meet" || x.kind === "done").length, pendN = its.filter((x) => x.kind === "pend").length, otherN = its.length - meetN - pendN;
+    const day = h("div", { class: "dv" },
+      h("div", { class: "dv-head" }, h("b", {}, fullDay(d)),
+        h("span", {}, its.length ? [meetN ? `미팅 ${meetN}` : "", pendN ? `승인 대기 ${pendN}` : "", otherN ? `일정 ${otherN}` : ""].filter(Boolean).join(" · ") : "일정 없음")),
+      body);
+    p.append(h("div", { class: "mycal" }, cal, day));
+    return p;
+  }
   function renderExec() {
     const all = allBookings();
     const t = today();
@@ -1280,8 +1402,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     }
 
 
-    const later = all.filter((b) => b.date > t && ["approved"].includes(b.status)).sort((a, b) => a.date.localeCompare(b.date) || a.startM - b.startM);
-    if (later.length) left.append(fold("later", `다음 확정 일정 ${later.length}건`, "", h("section", { class: "panel" }, h("div", { class: "list" }, later.slice(0, 30).map((b) => bookingRow(b, { exec: true, actions: execActions(b) }))))));
+    // 내 일정: 달력 + 하루 시간표 (다음 확정 일정 목록을 대신함)
+    left.append(renderMyCal());
 
     // 오른쪽: 상태 제어
     const right = h("div", { class: "stack" });
