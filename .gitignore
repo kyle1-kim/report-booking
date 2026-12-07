@@ -1,0 +1,14 @@
+# 테스트용 임시 페이지
+_test*.html
+_g*.html
+
+# 맥 시스템 파일
+.DS_Store
+
+# clasp 로그인 정보 (절대 올리지 않음)
+.clasprc.json
+
+# 관리 링크·비밀값을 메모해 둔 파일이 있다면 여기에
+*.secret
+secrets/
+.env

@@ -1,0 +1,107 @@
+<script>
+/* Google Apps Script 어댑터: 앱이 쓰던 claude.use("db" | "user" | "mcp")를 구글 서버 호출로 바꿉니다. */
+(function () {
+  var CFG = window.__RB = /*__RB_CFG__*/null || { inviteUrl: location.href, isExec: false, execKey: "", view: "reporter" };
+  // 관리자가 ?view=reporter 로 열면 사용자 화면 미리보기
+  if (CFG.isExec && CFG.view === "reporter") { try { history.replaceState(null, "", "#reporter"); } catch (_) { location.hash = "reporter"; } }
+
+  // 이 브라우저의 무작위 ID + 비밀값 (로그인 대신). 저장이 막힌 브라우저에서는 이번 방문 동안만 유지됩니다.
+  function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
+  var ident;
+  try { ident = JSON.parse(localStorage.getItem("rb_ident") || "null"); } catch (_) {}
+  if (!ident || !ident.uid || !ident.secret) {
+    ident = { uid: "g" + rnd(12), secret: rnd(24) };
+    try { localStorage.setItem("rb_ident", JSON.stringify(ident)); } catch (_) {}
+  }
+  var auth = { uid: ident.uid, secret: ident.secret, key: CFG.execKey || "" };
+
+  function call(fn, arg) {
+    return new Promise(function (res, rej) {
+      if (!window.google || !google.script || !google.script.run) { rej({ code: "unavailable", message: "no server" }); return; }
+      google.script.run.withSuccessHandler(res).withFailureHandler(function (e) {
+        var m = String((e && e.message) || e || "");
+        rej({ code: /forbidden/.test(m) ? "permission_denied" : /tool_error/.test(m) ? "tool_error" : /too_large/.test(m) ? "invalid_argument" : "unavailable", message: m });
+      })[fn](arg);
+    });
+  }
+
+  // ---- 저장소: 서버 스냅샷을 주기적으로 받아 구독자에게 나눠 줌 ----
+  var snap = { v: null, docs: {} }, subs = [], timer = null, polling = false;
+  function deliver() { subs.forEach(function (f) { try { f(); } catch (e) { console.error(e); } }); }
+  function apply(s) {
+    if (!s || s.same) return false;
+    snap = { v: s.v, docs: s.docs || {} }; deliver(); return true;
+  }
+  function poll() {
+    if (polling) return; polling = true;
+    call("rbPoll", snap.v).then(apply, function () {}).then(function () { polling = false; schedule(); });
+  }
+  function schedule() { clearTimeout(timer); timer = setTimeout(poll, document.hidden ? 60000 : 7000); }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+  var started = false;
+  function start() { if (!started) { started = true; poll(); } }
+
+  function clone(x) { return x == null ? x : JSON.parse(JSON.stringify(x)); }
+  function docRef(path) {
+    return {
+      path: path,
+      onSnapshot: function (next, err) {
+        var f = function () { var d = snap.docs[path]; if (snap.v != null) next({ exists: d != null, data: function () { return clone(d); }, metadata: { fromCache: false } }); };
+        subs.push(f); if (snap.v != null) setTimeout(f, 0); start();
+        return function () { subs = subs.filter(function (g) { return g !== f; }); };
+      },
+      set: function (data) { return call("rbWrite", { path: path, mode: "set", data: data, auth: auth }).then(apply); },
+      update: function (data) { return call("rbWrite", { path: path, mode: "update", data: data, auth: auth }).then(apply); },
+    };
+  }
+  var db = {
+    doc: docRef,
+    collection: function (name) {
+      return {
+        onSnapshot: function (next) {
+          var f = function () {
+            if (snap.v == null) return;
+            var docs = Object.keys(snap.docs).filter(function (p) { return p.indexOf(name + "/") === 0 && p.split("/").length === 2; })
+              .map(function (p) { var d = snap.docs[p]; return { id: p.split("/")[1], data: function () { return clone(d); } }; });
+            next({ docs: docs, metadata: { fromCache: false } });
+          };
+          subs.push(f); if (snap.v != null) setTimeout(f, 0); start();
+          return function () {};
+        },
+      };
+    },
+  };
+
+  // ---- 사용자: 이름은 예약에 적은 '대표 참석자'로 표시 ----
+  var user = {
+    me: function () { return Promise.resolve({ id: ident.uid }); },
+    id: function () { return Promise.resolve(ident.uid); },
+    isOwner: function () { return Promise.resolve(!!CFG.isExec); },
+    canEdit: function () { return Promise.resolve(true); },
+    can: function () { return Promise.resolve(true); },
+    profiles: function (ids) {
+      var out = {};
+      ids.forEach(function (id) {
+        var d = snap.docs["requests/" + id], bs = (d && d.bookings) || {}, best = null;
+        Object.keys(bs).forEach(function (k) { var b = bs[k]; if (b && b.repName && (!best || (b.createdAt || 0) > (best.createdAt || 0))) best = b; });
+        out[id] = { name: best ? best.repName : "" };
+      });
+      return Promise.resolve(out);
+    },
+  };
+
+  // ---- 구글 캘린더: 관리 화면에서만, 서버가 소유자 권한으로 처리 ----
+  var mcp = {
+    callTool: function (server, tool, args) { return call("rbCalendar", { key: CFG.execKey, tool: tool, args: args }); },
+  };
+
+  window.claude = {
+    use: function (name) {
+      if (name === "db") return Promise.resolve(db);
+      if (name === "user") return Promise.resolve(user);
+      if (name === "mcp") return Promise.resolve(CFG.isExec ? mcp : null);
+      return Promise.resolve(null);
+    },
+  };
+})();
+</script>
