@@ -315,7 +315,7 @@ function mailsFor_(path, before, next, data) {
   return out;
 }
 function confirmMail_(b, to) {
-  const title = "[" + (b.kind || "소통") + "] " + (b.title || "");
+  const title = "[" + (b.kind || "미팅") + "] " + (b.title || "");
   return { to: to, subject: "확정되었습니다 · " + when_(b),
     body: title + "\n" + when_(b) + "로 확정되었습니다." + (b.timeChanged ? "\n(요청하신 " + (b.reqStart || "") + "에서 시간이 바뀌었습니다.)" : "") + "\n시간에 맞춰 와 주세요." };
 }
@@ -355,7 +355,7 @@ function rbCalendar(req) {
     const s = Utilities.parseDate(String(args.startTime), tz, "yyyy-MM-dd'T'HH:mm:ss");
     const e = Utilities.parseDate(String(args.endTime), tz, "yyyy-MM-dd'T'HH:mm:ss");
     // 내 캘린더에만 등록 (참석자 초대 없음)
-    const ev = cal.createEvent(String(args.summary || "소통"), s, e, { description: String(args.description || "") });
+    const ev = cal.createEvent(String(args.summary || "미팅"), s, e, { description: String(args.description || "") });
     return { payload: { id: ev.getId() } };
   }
   if (req.tool === "delete_event") {

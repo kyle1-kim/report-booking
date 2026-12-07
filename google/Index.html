@@ -509,7 +509,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       <div class="note" id="stateNote">잠시만 기다려 주세요.</div>
     </div>
     <div class="stats">
-      <div class="stat"><b id="statQueue">–</b><span>오늘 남은 소통</span></div>
+      <div class="stat"><b id="statQueue">–</b><span>오늘 남은 미팅</span></div>
       <div class="stat"><b id="statNext">–</b><span>다음 빈 시간</span></div>
     </div>
   </div>
@@ -537,7 +537,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   const DURATIONS = [15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240];
   const fmtDur = (n) => n < 60 ? `${n}분` : `${Math.floor(n / 60)}시간` + (n % 60 ? ` ${n % 60}분` : "");
   const ACTIVE = ["pending", "approved", "called", "in_progress"];
-  const STATUS_LABEL = { pending: "승인 대기", approved: "확정", called: "호출됨", in_progress: "소통 중", done: "완료", rejected: "반려", cancelled: "취소" };
+  const STATUS_LABEL = { pending: "승인 대기", approved: "확정", called: "호출됨", in_progress: "미팅 중", done: "완료", rejected: "반려", cancelled: "취소" };
   // 재실 표시기 불빛 색 (명패와 임원 하단 바가 같은 색을 씀)
   const LAMP = { in: "#12a150", meeting: "#f2b200", away: "#e2100f" };
   const EXEC_STATES = {
@@ -736,8 +736,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     else if (manual === "away") { st = "away"; why = "직접 설정"; }
     else if (blkNow) { st = "away"; until = blkNow.endM; why = blkNow.gcal ? "구글 캘린더 일정" : "예약 불가 시간"; }
     else if (manual === "meeting") { st = "busy"; why = "직접 설정"; }
-    else if (live) { st = "busy"; until = live.endM; why = live.status === "called" ? "호출한 소통" : "진행 중인 소통"; }
-    else if (bookNow) { st = "busy"; until = bookNow.endM; why = "예약된 소통"; }
+    else if (live) { st = "busy"; until = live.endM; why = live.status === "called" ? "호출한 미팅" : "진행 중인 미팅"; }
+    else if (bookNow) { st = "busy"; until = bookNow.endM; why = "예약된 미팅"; }
     else st = "in";
     const name = { in: "재실", busy: "업무 중", away: "부재" };
     const badge = $("badge");
@@ -754,7 +754,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (S.noDb) { label = "로그인 필요"; note = "로그인하면 지금 상태를 볼 수 있습니다."; }
     else if (!S.execLoaded) { label = "상태 불러오는 중"; note = S.offline ? "서버에 연결하지 못했습니다. 연결을 확인해 주세요." : "잠시만 기다려 주세요."; }
     else {
-      label = { in: "지금 들어가서 소통할 수 있습니다", busy: "지금은 업무 중이라 들어갈 수 없습니다", away: "지금은 부재 중입니다" }[st];
+      label = { in: "지금 들어가서 미팅할 수 있습니다", busy: "지금은 업무 중이라 들어갈 수 없습니다", away: "지금은 부재 중입니다" }[st];
       const parts = [];
       if (S.exec && S.exec.note) parts.push(String(S.exec.note));
       if (until != null) parts.push(`${fmt(until)}에 끝날 예정`);
@@ -893,7 +893,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   function renderReporter() {
     const left = h("section", { class: "panel" });
     left.append(h("div", { class: "ph" },
-      h("div", {}, h("h2", {}, "소통 요청"), h("div", { class: "sub" }, "오늘 바로 들어가려면 '지금 바로', 다른 날이나 시간을 정하려면 '예약'을 고릅니다. 내가 보내는 시간은 희망 시간이고, 승인될 때 최종 시간이 정해집니다."))));
+      h("div", {}, h("h2", {}, "미팅 요청"), h("div", { class: "sub" }, "오늘 바로 들어가려면 '지금 바로', 다른 날이나 시간을 정하려면 '예약'을 고릅니다. 내가 보내는 시간은 희망 시간이고, 승인될 때 최종 시간이 정해집니다."))));
 
     const all = allBookings(), blk = blocks();
     const days = workDays();
@@ -990,7 +990,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     queueMicrotask(updateReq);
     if (S.readOnly || !S.uid) left.append(h("div", { class: "notice" }, !S.uid ? "로그인한 구성원만 예약할 수 있습니다." : "이 페이지에서 예약할 권한이 없습니다. 페이지 소유자에게 '참여자' 권한을 요청하세요."));
 
-    // 한 줄 흐름: 내 예약이 있으면 맨 위, 그 아래 소통 요청 (오늘 대기열은 표시하지 않음)
+    // 한 줄 흐름: 내 예약이 있으면 맨 위, 그 아래 미팅 요청 (오늘 대기열은 표시하지 않음)
     // Google 버전(S.pwAuth)은 브라우저로 사람을 구분하지 않으므로 '내 예약' 대신 이름 + 비밀번호 조회만 씀
     const mine = S.pwAuth ? [] : allBookings().filter((b) => b.uid === S.uid && (b.date >= today()) && b.status !== "cancelled")
       .sort((a, b) => a.date.localeCompare(b.date) || a.startM - b.startM);
@@ -1262,7 +1262,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
 
   function renderCalPanel() {
     const p = h("section", { class: "panel" }, h("div", { class: "ph" },
-      h("div", {}, h("h2", {}, "구글 캘린더 연동"), h("div", { class: "sub" }, "내 캘린더 일정은 '예약 불가 시간'으로, 승인한 소통 일정은 내 캘린더로 자동 반영됩니다.")),
+      h("div", {}, h("h2", {}, "구글 캘린더 연동"), h("div", { class: "sub" }, "내 캘린더 일정은 '예약 불가 시간'으로, 승인한 미팅 일정은 내 캘린더로 자동 반영됩니다.")),
       S.mcp ? h("button", { type: "button", class: "btn", disabled: S.cal.state === "syncing", onclick: () => syncFromCalendar(true) }, S.cal.state === "syncing" ? "동기화 중…" : "지금 동기화") : null));
     if (!S.mcp) { p.append(h("div", { class: "notice" }, "이 화면에서는 캘린더 연동을 쓸 수 없습니다. 관리 링크로 다시 열어 주세요.")); return p; }
     const at = S.cal.at ? new Date(S.cal.at) : null;
@@ -1271,7 +1271,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       S.cal.state === "syncing" ? "구글 캘린더를 읽는 중입니다." :
       at ? `마지막 동기화 ${fmt(at.getHours() * 60 + at.getMinutes())} · 일정 ${S.cal.events.length}건 반영 · 5분마다 자동 동기화` : "아직 동기화하지 않았습니다."));
     const push = !(S.exec && S.exec.gcalPush === false);
-    p.append(h("label", { class: "check" }, h("input", { type: "checkbox", id: "gcalPush", checked: push, onchange: (e) => writeExec({ gcalPush: e.target.checked }).then(() => { toast(e.target.checked ? "승인한 소통 일정을 캘린더에 등록합니다." : "캘린더 자동 등록을 껐습니다."); scheduleReconcile(); }).catch(() => {}) }), "승인한 소통 일정을 내 캘린더에 자동 등록"));
+    p.append(h("label", { class: "check" }, h("input", { type: "checkbox", id: "gcalPush", checked: push, onchange: (e) => writeExec({ gcalPush: e.target.checked }).then(() => { toast(e.target.checked ? "승인한 미팅 일정을 캘린더에 등록합니다." : "캘린더 자동 등록을 껐습니다."); scheduleReconcile(); }).catch(() => {}) }), "승인한 미팅 일정을 내 캘린더에 자동 등록"));
     p.append(h("div", { class: "sub" }, "다른 사람에게는 일정 제목 없이 '예약 불가'로만 보입니다. 하루 종일 일정과 '바쁨 표시 안 함' 일정은 반영하지 않습니다. 동기화는 내가 이 관리 화면을 열어 두었을 때만 일어납니다."));
     return p;
   }
@@ -1353,11 +1353,11 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       A.push(btn(b.urgent ? "긴급 해제" : "앞으로 당기기", "", () => setStatus(b, "approved", { urgent: !b.urgent })));
     }
     if (b.status === "called") {
-      A.push(btn("소통 시작", "live", () => doStart(b)));
+      A.push(btn("미팅 시작", "live", () => doStart(b)));
       A.push(btn("호출 취소", "", () => setStatus(b, "approved")));
     }
     if (b.status === "in_progress") {
-      A.push(btn("소통 완료", "ok", () => doDone(b)));
+      A.push(btn("미팅 완료", "ok", () => doDone(b)));
     }
     if (S.mcp && ["approved", "called"].includes(b.status) && b.gcalTried && !b.gcalEventId) A.push(btn("캘린더 다시 등록", "", () => pushEvent(b)));
     if (["approved", "called"].includes(b.status)) A.push(btn("취소", "danger", () => setStatus(b, "cancelled")));
@@ -1376,8 +1376,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     const q = queueFor(t);
     const pend = all.filter((b) => b.status === "pending" && b.date >= t).sort((a, b) => (b.urgent - a.urgent) || a.date.localeCompare(b.date) || a.startM - b.startM);
 
-    // 오늘 소통 일정이 먼저, 그다음 승인 대기
-    const qp = h("section", { class: "panel" }, h("div", {}, h("h2", {}, `오늘 소통 일정${q.length ? " " + q.length + "건" : ""}`), h("div", { class: "sub" }, "진행 중 → 호출됨 → 긴급 → 예약 시간 순입니다.")));
+    // 오늘 미팅 일정이 먼저, 그다음 승인 대기
+    const qp = h("section", { class: "panel" }, h("div", {}, h("h2", {}, `오늘 미팅 일정${q.length ? " " + q.length + "건" : ""}`), h("div", { class: "sub" }, "진행 중 → 호출됨 → 긴급 → 예약 시간 순입니다.")));
     if (!q.length) qp.append(h("div", { class: "empty" }, pend.length ? "오늘 확정된 일정이 없습니다. 아래 승인 대기를 확인해 주세요." : "오늘 확정된 일정도, 새 요청도 없습니다."));
     else qp.append(h("div", { class: "list" }, q.map((b) => bookingRow(b, { exec: true, actions: execActions(b) }))));
     left.append(qp);
