@@ -10,7 +10,7 @@
 
 const SHEET_NAME = "docs";
 const MAX_DOC_CHARS = 45000;
-const AUTH_SHEET = "auth"; // 예약 번호별 비밀번호 해시 (공유 데이터와 분리, 브라우저로 내려가지 않음)
+const AUTH_SHEET = "auth"; // 이름별 비밀번호 해시 (공유 데이터와 분리, 브라우저로 내려가지 않음)
 const CREATE_KEYS = ["pw", "date", "start", "duration", "asap", "kind", "title", "repName", "extra", "urgent", "urgentReason", "status", "createdAt"];
 const STAFF_PATCH_KEYS = ["seenChange", "ack", "ackAt", "updatedAt", "status"];
 
@@ -148,74 +148,81 @@ function hash_(s) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s)));
 }
 
-// ---------- 예약 번호 + 비밀번호 ----------
+// ---------- 이름 + 비밀번호 ----------
+// 대표 참석자 칸의 첫 단어(이름)와 비밀번호로 어느 기기에서든 내 예약을 찾습니다.
 function authSheet_() {
   const ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty("SHEET_ID"));
   let sh = ss.getSheetByName(AUTH_SHEET);
-  if (!sh) { sh = ss.insertSheet(AUTH_SHEET); sh.getRange(1, 1, 1, 5).setValues([["no", "path", "bid", "salt", "hash"]]); sh.hideSheet(); }
+  if (!sh) { sh = ss.insertSheet(AUTH_SHEET); sh.getRange(1, 1, 1, 5).setValues([["name", "path", "bid", "salt", "hash"]]); sh.hideSheet(); }
   return sh;
 }
+function nameKey_(s) { return String(s || "").trim().split(/\s+/)[0].slice(0, 20); }
 function validPw_(pw) { return typeof pw === "string" && pw.length >= 4 && pw.length <= 20; }
-// 새 예약에서 비밀번호를 떼어 내 해시만 따로 저장하고, 공유 데이터에는 예약 번호(no)만 남김 (잠금 안에서 호출)
-function takePasswords_(path, cur, data, required) {
+// 새 예약에서 비밀번호를 떼어 내 해시만 따로 저장하고, 공유 데이터에는 그날의 신청 순번(seq)만 남김 (잠금 안에서 호출)
+function takePasswords_(path, cur, data, required, docs) {
   const bs = (data && data.bookings) || {}, curB = (cur && cur.bookings) || {};
   Object.keys(bs).forEach(function (bid) {
     const b = bs[bid];
     if (!b || typeof b !== "object" || curB[bid]) { if (b && "pw" in b) delete b.pw; return; }
     if (!("pw" in b)) { if (required) throw new Error("pw_required"); return; }
-    if (!validPw_(b.pw)) throw new Error("pw_required");
-    const props = PropertiesService.getScriptProperties();
-    const no = Number(props.getProperty("SEQ") || "0") + 1;
-    props.setProperty("SEQ", String(no));
+    if (!validPw_(b.pw) || !nameKey_(b.repName)) throw new Error("pw_required");
+    let seq = 0; // 같은 날짜로 들어온 신청 수 + 1
+    Object.keys(docs).forEach(function (p) {
+      if (p.indexOf("requests/") !== 0) return;
+      const all = (docs[p] && docs[p].bookings) || {};
+      Object.keys(all).forEach(function (k) { if (all[k] && all[k].date === b.date) seq = Math.max(seq, Number(all[k].seq) || 1); });
+    });
     const salt = Utilities.getUuid();
-    authSheet_().appendRow([no, path, bid, salt, hash_(salt + b.pw)]);
+    authSheet_().appendRow([nameKey_(b.repName), path, bid, salt, hash_(salt + b.pw)]);
     delete b.pw;
-    b.no = no;
+    b.seq = seq + 1;
+    if (!docs[path]) docs[path] = { bookings: {} };
+    if (!docs[path].bookings) docs[path].bookings = {};
+    docs[path].bookings[bid] = b; // 같은 요청에 여러 건이 와도 순번이 겹치지 않게
   });
 }
-function findAuth_(no) {
-  const sh = authSheet_(), n = sh.getLastRow();
-  if (n < 2) return null;
-  const rows = sh.getRange(2, 1, n - 1, 5).getValues();
-  for (let i = 0; i < rows.length; i++) if (Number(rows[i][0]) === no) return { path: rows[i][1], bid: rows[i][2], salt: rows[i][3], hash: rows[i][4] };
-  return null;
-}
-// 번호·비밀번호 확인 (10분에 5번 틀리면 그 번호는 잠김)
-function checkPw_(no, pw) {
-  no = Number(no);
-  if (!(no > 0) || typeof pw !== "string") throw new Error("bad_login");
-  const cache = CacheService.getScriptCache(), fk = "fail_" + no;
+// 이름·비밀번호 확인 (10분에 5번 틀리면 그 이름은 잠김). 맞는 예약들의 위치를 돌려줌
+function checkPw_(name, pw) {
+  const key = nameKey_(name);
+  if (!key || typeof pw !== "string") throw new Error("bad_login");
+  const cache = CacheService.getScriptCache(), fk = "fail_" + hash_(key).slice(0, 40);
   const fails = Number(cache.get(fk) || "0");
   if (fails >= 5) throw new Error("locked");
-  const a = findAuth_(no);
-  if (!a || hash_(a.salt + pw) !== a.hash) { cache.put(fk, String(fails + 1), 600); throw new Error("bad_login"); }
+  const sh = authSheet_(), n = sh.getLastRow();
+  const rows = n >= 2 ? sh.getRange(2, 1, n - 1, 5).getValues() : [];
+  const hits = rows.filter(function (r) { return r[0] === key && hash_(r[3] + pw) === r[4]; }).map(function (r) { return { path: r[1], bid: r[2] }; });
+  if (!hits.length) { cache.put(fk, String(fails + 1), 600); throw new Error("bad_login"); }
   cache.remove(fk);
-  return a;
+  return hits;
 }
-function bookingOut_(a, docs) {
-  const d = docs[a.path], b = d && d.bookings && d.bookings[a.bid];
-  if (!b) throw new Error("bad_login");
-  return { uid: a.path.split("/")[1], id: a.bid, booking: b };
+function itemsOut_(hits, docs) {
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return hits.map(function (a) {
+    const d = docs[a.path], b = d && d.bookings && d.bookings[a.bid];
+    return b ? { uid: a.path.split("/")[1], id: a.bid, booking: b } : null;
+  }).filter(function (x) { return x && x.booking.date >= today; })
+    .sort(function (x, y) { return (x.booking.date + x.booking.start).localeCompare(y.booking.date + y.booking.start); });
 }
 function rbLookup(req) {
   req = req || {};
-  const a = checkPw_(req.no, req.pw);
-  return bookingOut_(a, readAll_());
+  return { items: itemsOut_(checkPw_(req.name, req.pw), readAll_()) };
 }
 function rbCancel(req) {
   req = req || {};
-  const a = checkPw_(req.no, req.pw);
+  const hits = checkPw_(req.name, req.pw);
+  const a = hits.filter(function (h) { return h.path === "requests/" + req.uid && h.bid === req.id; })[0];
+  if (!a) throw new Error("bad_login");
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const docs = readAll_(), cur = bookingOut_(a, docs).booking;
-    if (["pending", "approved", "called"].indexOf(cur.status) < 0) throw new Error("not_cancellable");
+    const docs = readAll_(), cur = docs[a.path] && docs[a.path].bookings && docs[a.path].bookings[a.bid];
+    if (!cur || ["pending", "approved", "called"].indexOf(cur.status) < 0) throw new Error("not_cancellable");
     const patch = { bookings: {} }; patch.bookings[a.bid] = { status: "cancelled", updatedAt: Date.now() };
     writeDoc_(a.path, deepMerge_(docs[a.path], patch));
     bump_();
   } finally { lock.releaseLock(); }
   const snap = snapshot_();
-  return { snap: snap, result: bookingOut_(a, snap.docs) };
+  return { snap: snap, items: itemsOut_(hits, snap.docs) };
 }
 
 // ---------- 브라우저에서 부르는 함수 ----------
@@ -249,7 +256,7 @@ function rbWrite(req) {
     const docs = readAll_(), cur = docs[path];
     let data = req.data;
     if (!isExec && path.indexOf("requests/") === 0) { data = checkStaffPatch_(cur, data); }
-    if (path.indexOf("requests/") === 0) takePasswords_(path, cur, data, !isExec);
+    if (path.indexOf("requests/") === 0) takePasswords_(path, cur, data, !isExec, docs);
     const next = (mode === "set" && isExec) ? data : deepMerge_(cur || {}, data);
     writeDoc_(path, next);
     bump_();

@@ -314,6 +314,7 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .calok { color: var(--ok); font-weight: 500; }
 .lookrow { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) auto; gap: 8px; }
 .lookrow .btn { min-height: 40px; }
+.lookhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .rno { font-weight: 700; color: var(--ink); }
 .fnote { font-size: 12px; font-weight: 400; color: var(--muted); }
 .reqm { font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent); margin-left: 2px; }
@@ -672,7 +673,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     const showPrivate = opts.exec || opts.private || b.uid === S.uid;
     const meta = [h("span", { class: "pill " + b.status }, STATUS_LABEL[b.status] || b.status)];
     if (showPrivate) meta.unshift(h("span", { class: "kind" }, kindOf(b)));
-    if (b.no && showPrivate) meta.push(h("span", { class: "mono rno" }, `No.${b.no}`));
+    if (b.seq && showPrivate) meta.push(h("span", { class: "mono rno" }, seqLabel(b)));
     if (b.urgent) meta.push(h("span", { class: "urgent" }, "긴급"));
     if (b.asap && b.status === "pending") meta.push(h("span", { class: "asap" }, "지금 바로"));
     if (opts.exec) meta.push(h("span", {}, nameOf(b.uid)));
@@ -698,40 +699,45 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     );
   }
 
-  // 예약 번호 + 비밀번호로 조회·취소 (다른 기기·브라우저에서도)
+  // 이름 + 비밀번호로 조회·취소 (다른 기기·브라우저에서도)
+  const firstName = (x) => String(x || "").trim().split(/\s+/)[0] || "";
+  const seqLabel = (b) => (b.seq ? `${Number(b.date.slice(5, 7))}/${Number(b.date.slice(8))} ${b.seq}번` : "");
   function renderLookup() {
-    const p = h("section", { class: "panel lookup" }, h("div", {}, h("h2", {}, "번호로 내 예약 찾기"),
-      h("div", { class: "sub" }, "신청할 때 받은 번호와 비밀번호를 넣으면 어느 기기에서든 조회하고 취소할 수 있습니다.")));
-    const noIn = h("input", { type: "text", id: "lkNo", inputmode: "numeric", maxlength: "7", placeholder: "예약 번호", "aria-label": "예약 번호", value: keep("lkNo", "") });
+    const p = h("section", { class: "panel lookup" }, h("div", {}, h("h2", {}, "이름으로 내 예약 찾기"),
+      h("div", { class: "sub" }, "신청할 때 적은 이름과 비밀번호를 넣으면 어느 기기에서든 조회하고 취소할 수 있습니다.")));
+    const nmIn = h("input", { type: "text", id: "lkName", maxlength: "20", placeholder: "이름 (예: 홍길동)", "aria-label": "이름", autocomplete: "name", value: keep("lkName", "") });
     const pwIn = h("input", { type: "password", id: "lkPw", maxlength: "20", placeholder: "비밀번호", "aria-label": "비밀번호", autocomplete: "current-password", value: keep("lkPw", "") });
     const go = async (e) => {
       e.preventDefault();
-      const no = Number(noIn.value.replace(/\D/g, "")), pw = pwIn.value;
-      if (!no || pw.length < 4) { toast("예약 번호와 비밀번호(4자 이상)를 넣어 주세요."); return; }
-      try { const r = await S.pwAuth.lookup(no, pw); S.lookup = { no, pw, uid: r.uid, id: r.id, booking: r.booking }; S.lookupConfirm = false; render(); }
+      const name = firstName(nmIn.value), pw = pwIn.value;
+      if (!name || pw.length < 4) { toast("이름과 비밀번호(4자 이상)를 넣어 주세요."); return; }
+      try { const items = await S.pwAuth.lookup(name, pw); S.lookup = { name, pw, items }; S.lookupConfirm = null; render(); }
       catch (err) { S.lookup = null; toast(lookupErr(err)); render(); }
     };
-    p.append(h("form", { class: "lookrow", onsubmit: go }, noIn, pwIn, h("button", { type: "submit", class: "btn" }, "조회")));
+    p.append(h("form", { class: "lookrow", onsubmit: go }, nmIn, pwIn, h("button", { type: "submit", class: "btn" }, "조회")));
     const L = S.lookup;
     if (L) {
-      const live = allBookings().find((x) => x.uid === L.uid && x.id === L.id);
-      const st = parseT(L.booking.start) || 0;
-      const b = live || { ...L.booking, id: L.id, uid: L.uid, startM: st, endM: st + (Number(L.booking.duration) || 15) };
-      const canCancel = ["pending", "approved", "called"].includes(b.status);
-      const acts = [];
-      if (canCancel) acts.push(h("button", { type: "button", class: "btn small danger", onclick: async () => {
-        if (!S.lookupConfirm) { S.lookupConfirm = true; render(); return; }
-        try { await S.pwAuth.cancel(L.no, L.pw); S.lookupConfirm = false; toast(`${L.no}번 예약을 취소했습니다.`); render(); }
-        catch (err) { toast(lookupErr(err)); }
-      } }, S.lookupConfirm ? "정말 취소할까요? 한 번 더 누르기" : "예약 취소"));
-      acts.push(h("button", { type: "button", class: "btn small", onclick: () => { S.lookup = null; S.lookupConfirm = false; if ($("lkPw")) $("lkPw").value = ""; render(); } }, "닫기"));
-      p.append(h("div", { class: "list" }, bookingRow(b, { private: true, actions: acts })));
+      const rows = L.items.map((it) => {
+        const live = allBookings().find((x) => x.uid === it.uid && x.id === it.id);
+        const st = parseT(it.booking.start) || 0;
+        const b = live || { ...it.booking, id: it.id, uid: it.uid, startM: st, endM: st + (Number(it.booking.duration) || 15) };
+        const key = it.uid + "/" + it.id, confirm = S.lookupConfirm === key;
+        const acts = ["pending", "approved", "called"].includes(b.status) ? [h("button", { type: "button", class: "btn small danger", onclick: async () => {
+          if (!confirm) { S.lookupConfirm = key; render(); return; }
+          try { L.items = await S.pwAuth.cancel(L.name, L.pw, it.uid, it.id); S.lookupConfirm = null; toast(`${seqLabel(b) || "선택한"} 예약을 취소했습니다.`); render(); }
+          catch (err) { toast(lookupErr(err)); }
+        } }, confirm ? "정말 취소할까요? 한 번 더 누르기" : "예약 취소")] : [];
+        return bookingRow(b, { private: true, actions: acts });
+      });
+      p.append(h("div", { class: "lookhead" }, h("b", {}, `${L.name}님의 예약 ${L.items.length}건`),
+        h("button", { type: "button", class: "btn small", onclick: () => { S.lookup = null; S.lookupConfirm = null; if ($("lkPw")) $("lkPw").value = ""; render(); } }, "닫기")));
+      p.append(rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, "오늘 이후의 예약이 없습니다."));
     }
     return p;
   }
   function lookupErr(err) {
     const c = err && err.code;
-    return c === "locked" ? "여러 번 틀려서 이 번호는 10분 동안 조회할 수 없습니다." : c === "bad_login" ? "예약 번호 또는 비밀번호가 맞지 않습니다." : c === "not_cancellable" ? "이미 진행됐거나 끝난 예약이라 취소할 수 없습니다." : "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+    return c === "locked" ? "여러 번 틀려서 이 이름은 10분 동안 조회할 수 없습니다." : c === "bad_login" ? "이름 또는 비밀번호가 맞지 않습니다." : c === "not_cancellable" ? "이미 진행됐거나 끝난 예약이라 취소할 수 없습니다." : "서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
   }
   function renderReporter() {
     const left = h("section", { class: "panel" });
@@ -816,7 +822,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       h("label", { class: "f full" }, h("span", {}, "내용 ", h("em", { class: "reqm" }, "필수")), h("input", { type: "text", id: "fTitle", maxlength: "120", placeholder: (KIND_HINT[S.kind] || "예: 논의할 내용") + " (자료 3p)", value: prev.t, ...req })),
       h("label", { class: "check full" }, h("input", { type: "checkbox", id: "fUrg", checked: prev.urg, onchange: () => render() }), "긴급 (승인 시 대기열 앞쪽으로)"),
       prev.urg ? h("label", { class: "f full" }, "긴급 사유", h("input", { type: "text", id: "fWhy", maxlength: "120", placeholder: "예: 오늘 17시 고객사 회신 기한", value: prev.why })) : null,
-      S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "비밀번호 ", h("em", { class: "reqm" }, "필수"), h("small", { class: "fnote" }, " 다른 기기에서 예약 번호와 함께 입력하면 조회·취소할 수 있습니다")),
+      S.pwAuth ? h("label", { class: "f full" }, h("span", {}, "비밀번호 ", h("em", { class: "reqm" }, "필수"), h("small", { class: "fnote" }, " 다른 기기에서도 이름과 비밀번호로 조회·취소할 수 있습니다")),
         h("input", { type: "password", id: "fPw", maxlength: "20", minlength: "4", placeholder: "4자 이상", autocomplete: "new-password", value: prev.pw, ...req })) : null
     );
     left.append(form);
@@ -824,7 +830,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     // 맨 아래 요청 버튼: 필수 항목이 모두 채워져야 눌림
     const sinceSent = S.sentAt ? Date.now() - S.sentAt : Infinity;
     S.reqCtx = { nowMode, slotOk: ok, dis, noSlot: nowMode && S.selStart == null };
-    if (sinceSent < (S.sentNo ? 5000 : 2600)) left.append(h("div", { class: "submitrow" }, h("div", { class: "donepill", role: "status" }, h("span", { class: "ck", "aria-hidden": "true" }, "✓"), S.sentNo ? `신청 완료 · 번호 ${S.sentNo}번` : "신청이 완료되었습니다.")));
+    if (sinceSent < (S.sentNo ? 5000 : 2600)) left.append(h("div", { class: "submitrow" }, h("div", { class: "donepill", role: "status" }, h("span", { class: "ck", "aria-hidden": "true" }, "✓"), S.sentNo ? `신청 완료 · ${S.sentNo}` : "신청이 완료되었습니다.")));
     else left.append(h("div", { class: "submitrow" + (sinceSent < (S.sentNo ? 5800 : 3400) ? " back" : "") },
       h("div", { class: "reqhint", id: "reqHint" }),
       h("button", { type: "submit", form: "bookForm", id: "reqBtn", class: "btn primary big" }, nowMode ? "지금 바로 요청" : "예약 요청")));
@@ -875,9 +881,9 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     const bid = rid();
     try {
       await writeBooking(S.uid, bid, b);
-      const no = (((S.reqs[S.uid] || {}).bookings || {})[bid] || {}).no;
-      S.sentNo = no || null;
-      if (no) toast(`✓ 신청이 완료되었습니다. 번호는 ${no}번입니다.`, 8000);
+      const saved = ((S.reqs[S.uid] || {}).bookings || {})[bid] || {};
+      S.sentNo = saved.seq ? seqLabel(saved) : null;
+      if (saved.seq) toast(`✓ 신청이 완료되었습니다. ${Number(saved.date.slice(5, 7))}월 ${Number(saved.date.slice(8))}일 ${saved.seq}번째 신청입니다.`, 8000);
       if ($("fPw")) $("fPw").value = "";
       S.selStart = null; S.kind = null; S.dur = null; $("fTitle").value = ""; $("fUrg").checked = false; // 대표 참석자 이름·직급은 다음 신청을 위해 남겨 둠
       S.sentAt = Date.now(); render();

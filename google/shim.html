@@ -96,10 +96,10 @@
     callTool: function (server, tool, args) { return call("rbCalendar", { key: CFG.execKey, tool: tool, args: args }); },
   };
 
-  // ---- 예약 번호 + 비밀번호로 조회·취소 (다른 기기에서도) ----
+  // ---- 이름 + 비밀번호로 조회·취소 (다른 기기에서도) ----
   var rbAuth = {
-    lookup: function (no, pw) { return call("rbLookup", { no: Number(no), pw: String(pw) }); },
-    cancel: function (no, pw) { return call("rbCancel", { no: Number(no), pw: String(pw) }).then(function (r) { apply(r.snap); return r.result; }); },
+    lookup: function (name, pw) { return call("rbLookup", { name: String(name), pw: String(pw) }).then(function (r) { return r.items; }); },
+    cancel: function (name, pw, uid, id) { return call("rbCancel", { name: String(name), pw: String(pw), uid: uid, id: id }).then(function (r) { apply(r.snap); return r.items; }); },
   };
 
   window.claude = {
