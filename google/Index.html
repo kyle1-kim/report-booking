@@ -2,7 +2,9 @@
 <script>
 /* Google Apps Script 어댑터: 앱이 쓰던 claude.use("db" | "user" | "mcp")를 구글 서버 호출로 바꿉니다. */
 (function () {
-  var CFG = window.__RB = /*__RB_CFG__*/null || { inviteUrl: location.href, isExec: false, execKey: "", view: "reporter" };
+  // 서버(doGet)가 아래 자리표시 문자열을 설정 JSON으로 바꿔 넣습니다. (구글이 주석을 지우므로 문자열로 표시)
+  var CFG = window.__RB = (function () { var c = "__RB_CFG__"; try { return c.charAt(0) === "{" ? JSON.parse(c) : null; } catch (_) { return null; } })()
+    || { inviteUrl: location.href, isExec: false, execKey: "", view: "reporter" };
   // 관리자가 ?view=reporter 로 열면 사용자 화면 미리보기
   if (CFG.isExec && CFG.view === "reporter") { try { history.replaceState(null, "", "#reporter"); } catch (_) { location.hash = "reporter"; } }
 

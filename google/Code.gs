@@ -48,8 +48,9 @@ function doGet(e) {
     execKey: exec ? execKey_() : "",
     view: exec && p.view !== "reporter" ? "exec" : "reporter",
   };
-  const json = JSON.stringify(cfg).replace(/</g, "\\u003c");
-  const html = HtmlService.createHtmlOutputFromFile("Index").getContent().replace("/*__RB_CFG__*/null", json);
+  // JS 문자열 리터럴로 넣음: '<' 는 \u003c 로 바꿔 </script> 조기 종료를 막음
+  const lit = JSON.stringify(JSON.stringify(cfg)).replace(/</g, "\\u003c");
+  const html = HtmlService.createHtmlOutputFromFile("Index").getContent().replace('"__RB_CFG__"', function () { return lit; });
   return HtmlService.createHtmlOutput(html)
     .setTitle("똑!똑! redcap 3번방")
     .addMetaTag("viewport", "width=device-width, initial-scale=1, viewport-fit=cover")
