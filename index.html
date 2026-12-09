@@ -422,6 +422,14 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .notice { background: var(--warn-soft); color: var(--ink); border-radius: var(--r); padding: 12px 14px; font-size: 14px; }
 .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--ink); color: var(--bg); padding: 11px 20px; border-radius: 22px; font-size: 14px; text-align: center; box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.35); z-index: 20; }
 body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+.busy { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / 0); cursor: progress; animation: busyBg .2s .12s forwards; }
+.busy[hidden] { display: none; }
+.busy .bx { display: flex; align-items: center; gap: 10px; background: var(--ink); color: var(--bg); padding: 14px 22px; border-radius: 22px; font-size: 15px; box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.35); opacity: 0; animation: busyIn .2s .12s forwards; }
+.busy .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgb(255 255 255 / 0.3); border-top-color: #e2100f; animation: spin .8s linear infinite; }
+@keyframes busyIn { to { opacity: 1; } }
+@keyframes busyBg { to { background: rgb(0 0 0 / 0.18); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .busy .spin { animation-duration: 2s; } }
 
 @media (max-width: 880px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
@@ -463,6 +471,7 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   <div id="app"><div class="empty">예약 현황을 불러오는 중입니다.</div></div>
 </div></main>
 <div class="toast" id="toast" hidden></div>
+<div class="busy" id="busy" hidden><div class="bx" role="status" aria-live="polite"><i class="spin" aria-hidden="true"></i>로딩 중입니다.</div></div>
 
 <script>
 (() => {
@@ -521,6 +530,21 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   }
   let toastT;
   function toast(msg, ms) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms || 3200); }
+  // 저장·조회처럼 기다려야 하는 동안 '로딩 중입니다.'를 띄우고 다른 클릭을 막음 (두 번 누르기 방지)
+  let busyN = 0, busyT, gesture = false;
+  const markGesture = () => { gesture = true; setTimeout(() => (gesture = false), 0); };
+  ["click", "submit", "change"].forEach((t) => document.addEventListener(t, markGesture, true));
+  document.addEventListener("keydown", (e) => { if (busyN && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); e.stopPropagation(); } }, true);
+  function setBusy(on) {
+    const el = $("busy"); clearTimeout(busyT);
+    if (on) { if (el.hidden) { el.hidden = false; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } busyT = setTimeout(() => { busyN = 0; setBusy(false); }, 30000); }
+    else el.hidden = true;
+  }
+  function busy(p) {
+    busyN++; setBusy(true);
+    const done = () => { busyN = Math.max(0, busyN - 1); if (!busyN) setBusy(false); };
+    p.then(done, done); return p;
+  }
   const keep = (id, dflt) => { const el = document.getElementById(id); return el ? el.value : dflt; };
   const nameOf = (uid) => (uid === S.uid ? "나" : (S.names[uid] || "구성원"));
 
@@ -593,11 +617,12 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   }
   function writeBooking(uid, bid, patch) {
     const ref = S.db.doc("requests/" + uid);
-    return serial(ref.path, async () => {
+    const p = serial(ref.path, async () => {
       const exists = !!S.reqs[uid];
       if (exists) await ref.update({ bookings: { [bid]: patch } });
       else await ref.set({ bookings: { [bid]: patch } });
     }).catch((e) => { onWriteError(e); throw e; });
+    return gesture ? busy(p) : p;
   }
   // 예약 불가 시간의 '내용'은 공유 저장소에 올리지 않고 내 기기에만 보관
   const LBL_KEY = "rb_blockLabels";
@@ -612,10 +637,11 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
   }
   function writeExec(patch) {
     const ref = S.db.doc("exec/state");
-    return serial(ref.path, async () => {
+    const p = serial(ref.path, async () => {
       if (S.exec) await ref.update(patch);
       else await ref.set({ status: "in", note: "", until: "", delayMin: 0, current: null, blocks: {}, ...patch });
     }).catch((e) => { onWriteError(e); throw e; });
+    return gesture ? busy(p) : p;
   }
 
   const isAdminView = () => !!(S.isExec && S.mode === "exec");
@@ -747,7 +773,7 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
       e.preventDefault();
       const name = firstName(nmIn.value), pw = pwIn.value;
       if (!name || pw.length < 4) { toast("이름과 비밀번호(4자 이상)를 넣어 주세요."); return; }
-      try { const items = await S.pwAuth.lookup(name, pw); S.lookup = { name, pw, items }; S.lookupConfirm = null; render(); }
+      try { const items = await busy(S.pwAuth.lookup(name, pw)); S.lookup = { name, pw, items }; S.lookupConfirm = null; render(); }
       catch (err) { S.lookup = null; toast(lookupErr(err)); render(); }
     };
     p.append(h("form", { class: "lookrow", onsubmit: go }, nmIn, pwIn, h("button", { type: "submit", class: "btn" }, "조회")));
@@ -760,7 +786,7 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
         const key = it.uid + "/" + it.id, confirm = S.lookupConfirm === key;
         const acts = ["pending", "approved", "called"].includes(b.status) ? [h("button", { type: "button", class: "btn small danger", onclick: async () => {
           if (!confirm) { S.lookupConfirm = key; render(); return; }
-          try { L.items = await S.pwAuth.cancel(L.name, L.pw, it.uid, it.id); S.lookupConfirm = null; toast(`${seqLabel(b) || "선택한"} 예약을 취소했습니다.`); render(); }
+          try { L.items = await busy(S.pwAuth.cancel(L.name, L.pw, it.uid, it.id)); S.lookupConfirm = null; toast(`${seqLabel(b) || "선택한"} 예약을 취소했습니다.`); render(); }
           catch (err) { toast(lookupErr(err)); }
         } }, confirm ? "정말 취소할까요? 한 번 더 누르기" : "예약 취소")] : [];
         const row = bookingRow(b, { private: true, actions: acts });
@@ -785,7 +811,7 @@ body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
       const v = inp.value.trim();
       if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { toast("메일 주소 형식을 확인해 주세요."); return; }
       try {
-        const r = await S.pwAuth.setMail(L.name, L.pw, it.uid, it.id, v);
+        const r = await busy(S.pwAuth.setMail(L.name, L.pw, it.uid, it.id, v));
         L.items = r.items; S.mailEdit = null;
         toast(!v ? "알림 메일을 지웠습니다." : r.sent ? "메일을 저장하고, 이미 확정된 예약이라 확정 메일을 바로 보냈습니다." : "메일을 저장했습니다. 확정되면 이 주소로 알려 드립니다.", 5000);
         render();
