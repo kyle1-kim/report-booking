@@ -478,7 +478,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   const DURATIONS = [15, 30, 45, 60, 75, 90, 105, 120, 150, 180, 240];
   const fmtDur = (n) => n < 60 ? `${n}분` : `${Math.floor(n / 60)}시간` + (n % 60 ? ` ${n % 60}분` : "");
   const ACTIVE = ["pending", "approved", "called", "in_progress"];
-  const STATUS_LABEL = { pending: "승인 대기", approved: "확정", called: "호출됨", in_progress: "미팅 중", done: "완료", rejected: "반려", cancelled: "취소" };
+  const STATUS_LABEL = { pending: "승인 대기", approved: "확정", called: "확정", in_progress: "미팅 중", done: "완료", rejected: "반려", cancelled: "취소" };
   // 재실 표시기 불빛 색 (명패와 임원 하단 바가 같은 색을 씀)
   const LAMP = { in: "#12a150", meeting: "#f2b200", away: "#e2100f" };
   const EXEC_STATES = {
@@ -493,7 +493,6 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     exec: null, execLoaded: false, reqs: {}, reqsLoaded: false,
     names: {}, selDate: null, selStart: null, dur: null, kind: null, when: "now", calOpen: false, folds: {}, mcMonth: null, mcDay: null,
     gcal: null, mcp: null, cal: { state: "idle", msg: "", at: 0, events: [] }, offline: false, noDb: false, readOnly: false,
-    lastCalled: new Set(),
   };
 
   // ---- 유틸 ----
@@ -617,29 +616,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     }).catch((e) => { onWriteError(e); throw e; });
   }
 
-  // ---- 호출 알림 ----
-  let audioCtx = null;
-  document.addEventListener("pointerdown", () => { try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch (_) {} }, { once: true });
-  function chime() {
-    try {
-      if (!audioCtx) return;
-      [880, 1175].forEach((f, i) => {
-        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
-        const t = audioCtx.currentTime + i * 0.22;
-        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-        o.start(t); o.stop(t + 0.4);
-      });
-    } catch (_) {}
-  }
-  let titleT = null;
   const isAdminView = () => !!(S.isExec && S.mode === "exec");
   const appTitle = () => "똑!똑! redcap 3번방" + (isAdminView() ? "(관리자)" : "");
-  function flashTitle(on) {
-    clearInterval(titleT); titleT = null; document.title = appTitle();
-    if (!on) return;
-    let f = false; titleT = setInterval(() => { f = !f; document.title = f ? "● 호출되었습니다" : appTitle(); }, 1000);
-  }
 
   // ---- 렌더: 상태 밴드 ----
   function renderStatusMenu(cur) {
@@ -668,9 +646,9 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     // 내 화면이거나, 사용자에게 진행 중인 내 예약이 있으면 상태 문장 없이 뱃지만
     const myActive = !me && !!S.uid && allBookings().some((b) => b.uid === S.uid && b.date >= t && ACTIVE.includes(b.status));
     $("door").classList.toggle("compact", me || myActive);
-    // 상태 결정: 부재(직접 설정 > 캘린더·예약 불가 일정) → 업무 중(직접 설정 > 진행·호출 중 보고 > 지금 시간의 확정 예약) → 재실
+    // 상태 결정: 부재(직접 설정 > 캘린더·예약 불가 일정) → 업무 중(직접 설정 > 진행 중 보고 > 지금 시간의 확정 예약) → 재실
     const bk = allBookings().filter((b) => b.date === t);
-    const live = bk.find((b) => b.status === "in_progress") || bk.find((b) => b.status === "called");
+    const live = bk.find((b) => b.status === "in_progress");
     const bookNow = bk.find((b) => b.status === "approved" && nm >= b.startM && nm < b.endM);
     const blkNow = blocks().find((b) => b.date === t && nm >= b.startM && nm < b.endM);
     const manual = S.exec && EXEC_STATES[S.exec.status] ? S.exec.status : "in";
@@ -679,7 +657,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     else if (manual === "away") { st = "away"; why = "직접 설정"; }
     else if (blkNow) { st = "away"; until = blkNow.endM; why = blkNow.gcal ? "구글 캘린더 일정" : "예약 불가 시간"; }
     else if (manual === "meeting") { st = "busy"; why = "직접 설정"; }
-    else if (live) { st = "busy"; until = live.endM; why = live.status === "called" ? "호출한 미팅" : "진행 중인 미팅"; }
+    else if (live) { st = "busy"; until = live.endM; why = "진행 중인 미팅"; }
     else if (bookNow) { st = "busy"; until = bookNow.endM; why = "예약된 미팅"; }
     else st = "in";
     const name = { in: "재실", busy: "업무 중", away: "부재" };
@@ -711,16 +689,10 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     $("statNext").textContent = nf ? (nf.d === today() ? fmt(nf.m) : `${nf.d.slice(5).replace("-", "/")} ${fmt(nf.m)}`) : "–";
   }
 
-  // ---- 렌더: 호출 배너 ----
+  // ---- 렌더: 시간 변경 안내 배너 ----
   function renderBanner() {
     const box = $("banner"); box.replaceChildren();
     if (!S.uid) return;
-    const mine = allBookings().filter((b) => b.uid === S.uid && b.date === today() && b.status === "called");
-    const ids = new Set(mine.map((b) => b.id));
-    const fresh = [...ids].some((id) => !S.lastCalled.has(id));
-    if (fresh) chime();
-    S.lastCalled = ids;
-    flashTitle(mine.length > 0 && document.hidden);
     const moved = allBookings().filter((b) => b.uid === S.uid && b.timeChanged && !b.seenChange && b.date >= today() && ["approved", "called", "in_progress"].includes(b.status));
     for (const b of moved) {
       box.append(h("div", { class: "call info", role: "status" },
@@ -728,14 +700,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
           h("div", {}, `${b.title || kindOf(b)} · 요청 ${shortDay(b.reqDate || b.date)} ${b.reqStart} → 확정 ${relDay(b.date)} ${fmt(b.startM)}–${fmt(b.endM)}`)),
         h("button", { type: "button", onclick: () => writeBooking(S.uid, b.id, { seenChange: true }).catch(() => {}) }, "확인")));
     }
-    for (const b of mine) {
-      box.append(h("div", { class: "call", role: "alert" },
-        h("div", { class: "grow" }, h("b", {}, "내 차례입니다. 지금 들어가세요"), h("div", {}, `${fmt(b.startM)} 예약 · ${b.title || kindOf(b)}`)),
-        h("button", { type: "button", onclick: () => writeBooking(S.uid, b.id, { ack: true, ackAt: Date.now() }).then(() => toast("이동 중이라고 알렸습니다.")) }, b.ack ? "알림 확인됨" : "가는 중")
-      ));
-    }
   }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) flashTitle(false); });
 
   // ---- 렌더: 보고자 화면 ----
   function bookingRow(b, opts) {
@@ -750,7 +715,6 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     if (b.date !== today()) meta.push(h("span", { class: "mono" }, `${b.date.slice(5).replace("-", "/")} (${WD[new Date(b.date + "T00:00").getDay()]})`));
     if (b.date === today() && idx > 0 && b.status === "approved") meta.push(h("span", { class: "pos" }, `앞에 ${idx}건`));
     if (b.date === today() && idx === 0 && b.status === "approved") meta.push(h("span", { class: "pos" }, "다음 차례"));
-    if (b.status === "called" && b.ack) meta.push(h("span", {}, "이동 중"));
     if (opts.exec && b.gcalEventId && !b.gcalDeleted) meta.push(h("span", { class: "calok" }, "캘린더 등록됨"));
     const acts = h("div", { class: "acts" });
     (opts.actions || []).forEach((a) => acts.append(a));
@@ -941,7 +905,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     const wrap = h("div", { class: "solo" }), side = h("div", { class: "side" });
     if (S.pwAuth) side.append(renderLookup());
     if (mine.length) {
-      side.append(h("section", { class: "panel" }, h("div", {}, h("h2", {}, `내 예약 ${mine.length}건`), h("div", { class: "sub" }, "차례가 되면 이 화면에 호출 알림이 뜹니다. 서서 기다리지 않으셔도 됩니다.")),
+      side.append(h("section", { class: "panel" }, h("div", {}, h("h2", {}, `내 예약 ${mine.length}건`), h("div", { class: "sub" }, "확정된 시간에 맞춰 오시면 됩니다. 서서 기다리지 않으셔도 됩니다.")),
         h("div", { class: "list" }, mine.map((b) => bookingRow(b, {
           actions: ["pending", "approved"].includes(b.status) ? [h("button", { type: "button", class: "btn small danger", onclick: () => cancelMine(b) }, "예약 취소")] : [],
         })))));
@@ -965,7 +929,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     hint.classList.toggle("ok", ready);
     if (c.noSlot) hint.textContent = "오늘은 빈 시간이 없습니다. '예약'에서 다른 날을 골라 주세요.";
     else if (miss.length) hint.textContent = `남은 필수 항목: ${miss.join(", ")}`;
-    else if (ready) hint.textContent = `${relDay(S.selDate)} ${fmt(S.selStart)}–${fmt(S.selStart + S.dur)} · ${S.kind} · ${c.nowMode ? "승인되면 호출됩니다" : "최종 시간은 승인될 때 정해집니다"}`;
+    else if (ready) hint.textContent = `${relDay(S.selDate)} ${fmt(S.selStart)}–${fmt(S.selStart + S.dur)} · ${S.kind} · ${"최종 시간은 승인될 때 정해집니다"}`;
     else hint.textContent = "선택한 시간을 다시 확인해 주세요.";
   }
   async function submitBooking(ev) {
@@ -1223,9 +1187,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   function setStatus(b, status, extra) {
     return writeBooking(b.uid, b.id, { status, updatedAt: Date.now(), ...(extra || {}) });
   }
-  const doCall = (b) => setStatus(b, "called", { calledAt: Date.now(), ack: false }).then(() => toast(`${nameOf(b.uid)}님을 호출했습니다.`)).catch(() => {});
-  const doStart = async (b) => { await setStatus(b, "in_progress", { startedAt: Date.now() }); writeExec({ current: { uid: b.uid, id: b.id } }).catch(() => {}); };
-  const doDone = async (b) => { await setStatus(b, "done", { endedAt: Date.now() }); writeExec({ current: null }).catch(() => {}); callNextHint(); };
+  const doDone = async (b) => { await setStatus(b, "done", { endedAt: Date.now() }); writeExec({ current: null }).catch(() => {}); toast(`${nameOf(b.uid)}님 미팅을 종료했습니다.`); nextHint(); };
   // 임원 기준 겹침: 확정 일정·예약 불가 시간·지난 시간 (다른 사람의 '요청'은 막지 않음)
   const CONFIRMED = ["approved", "called", "in_progress"];
   function clashFor(date, start, dur, self, taken) {
@@ -1291,24 +1253,16 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       A.push(ok, btn("시간 정해 확정", clash ? "primary" : "", () => { retime.set(bkey(b), { date: b.date, start: b.startM, dur }); render(); }), btn("반려", "danger", () => { pendingReject.add(b.id); render(); }));
       if (clash) A.push(h("span", { class: "meta clash" }, "요청 시간이 확정 일정과 겹칩니다"));
     }
-    if (b.status === "approved") {
-      if (b.date === today()) A.push(btn("호출", "live", () => doCall(b)));
-      A.push(btn(b.urgent ? "긴급 해제" : "앞으로 당기기", "", () => setStatus(b, "approved", { urgent: !b.urgent })));
-    }
-    if (b.status === "called") {
-      A.push(btn("미팅 시작", "live", () => doStart(b)));
-      A.push(btn("호출 취소", "", () => setStatus(b, "approved")));
-    }
-    if (b.status === "in_progress") {
-      A.push(btn("미팅 완료", "ok", () => doDone(b)));
-    }
+    // 확정된 미팅: 당일(또는 지난 날)이면 '미팅 종료'로 끝냄 (호출·시작 단계 없음)
+    if (["approved", "called", "in_progress"].includes(b.status) && b.date <= today()) A.push(btn("미팅 종료", "ok", () => doDone(b)));
+    if (b.status === "approved") A.push(btn(b.urgent ? "긴급 해제" : "앞으로 당기기", "", () => setStatus(b, "approved", { urgent: !b.urgent })));
     if (S.mcp && ["approved", "called"].includes(b.status) && b.gcalTried && !b.gcalEventId) A.push(btn("캘린더 다시 등록", "", () => pushEvent(b)));
     if (["approved", "called"].includes(b.status)) A.push(btn("취소", "danger", () => setStatus(b, "cancelled")));
     return A;
   }
-  function callNextHint() {
+  function nextHint() {
     const q = queueFor(today()).filter((x) => x.status === "approved");
-    if (q[0]) toast(`다음 차례: ${fmt(q[0].startM)} ${nameOf(q[0].uid)} — '호출'을 눌러 부르세요.`);
+    if (q[0]) setTimeout(() => toast(`다음 차례: ${fmt(q[0].startM)} ${nameOf(q[0].uid)}`), 1800);
   }
 
   // ---- 내 일정 캘린더 (구글 캘린더처럼: 달력에서 날짜 → 시간대별 일정) ----
@@ -1317,7 +1271,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     for (const b of allBookings()) {
       if (b.date !== d || !["pending", "approved", "called", "in_progress", "done"].includes(b.status)) continue;
       items.push({ sm: b.startM, em: b.endM, kind: b.status === "pending" ? "pend" : b.status === "done" ? "done" : "meet",
-        title: b.title || kindOf(b), sub: [b.status === "pending" ? "승인 대기" : b.status === "called" ? "호출됨" : b.status === "in_progress" ? "진행 중" : "", kindOf(b), nameOf(b.uid)].filter(Boolean).join(" · ") });
+        title: b.title || kindOf(b), sub: [b.status === "pending" ? "승인 대기" : b.status === "in_progress" ? "진행 중" : "", kindOf(b), nameOf(b.uid)].filter(Boolean).join(" · ") });
     }
     const evs = S.cal.events.filter((e) => e.date === d);
     if (evs.length) evs.forEach((e) => items.push({ sm: e.sm, em: e.em, kind: "cal", title: e.summary || "구글 캘린더 일정", sub: "" }));
@@ -1413,7 +1367,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     const pend = all.filter((b) => b.status === "pending" && b.date >= t).sort((a, b) => (b.urgent - a.urgent) || a.date.localeCompare(b.date) || a.startM - b.startM);
 
     // 오늘 미팅 일정이 먼저, 그다음 승인 대기
-    const qp = h("section", { class: "panel" }, h("div", {}, h("h2", {}, `오늘 미팅 일정${q.length ? " " + q.length + "건" : ""}`), h("div", { class: "sub" }, "진행 중 → 호출됨 → 긴급 → 예약 시간 순입니다.")));
+    const qp = h("section", { class: "panel" }, h("div", {}, h("h2", {}, `오늘 미팅 일정${q.length ? " " + q.length + "건" : ""}`), h("div", { class: "sub" }, "긴급 → 예약 시간 순입니다.")));
     if (!q.length) qp.append(h("div", { class: "empty" }, pend.length ? "오늘 확정된 일정이 없습니다. 아래 승인 대기를 확인해 주세요." : "오늘 확정된 일정도, 새 요청도 없습니다."));
     else qp.append(h("div", { class: "list" }, q.map((b) => bookingRow(b, { exec: true, actions: execActions(b) }))));
     left.append(qp);
@@ -1516,7 +1470,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   function render() {
     document.body.classList.toggle("exec-mode", isAdminView());
     $("adminTag").hidden = !isAdminView();
-    if (!titleT) document.title = appTitle();
+    document.title = appTitle();
     renderDoor();
     renderBanner();
     const app = $("app");
