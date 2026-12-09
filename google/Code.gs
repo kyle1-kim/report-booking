@@ -52,7 +52,7 @@ function doGet(e) {
   const lit = JSON.stringify(JSON.stringify(cfg)).replace(/</g, "\\u003c");
   const html = HtmlService.createHtmlOutputFromFile("Index").getContent().replace('"__RB_CFG__"', function () { return lit; });
   return HtmlService.createHtmlOutput(html)
-    .setTitle("똑!똑! redcap 3번방")
+    .setTitle("똑!똑! redcap 3번방" + (cfg.view === "exec" ? "(관리자)" : ""))
     .addMetaTag("viewport", "width=device-width, initial-scale=1, viewport-fit=cover")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.DEFAULT);
 }

@@ -547,7 +547,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
 </style>
 
 <header class="top"><div class="wrap">
-  <div class="brand"><h1><span class="knock">똑!똑!</span> <em>redcap</em> 3번방</h1><span class="clock mono" id="clock"></span></div>
+  <div class="brand"><h1><span class="knock">똑!똑!</span> <em>redcap</em> 3번방<span id="adminTag" hidden>(관리자)</span></h1><span class="clock mono" id="clock"></span></div>
   <span class="role" id="roleTag" hidden>내 관리 화면</span>
 </div></header>
 
@@ -746,10 +746,12 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     } catch (_) {}
   }
   let titleT = null;
+  const isAdminView = () => !!(S.isExec && S.mode === "exec");
+  const appTitle = () => "똑!똑! redcap 3번방" + (isAdminView() ? "(관리자)" : "");
   function flashTitle(on) {
-    clearInterval(titleT); document.title = "똑!똑! redcap 3번방";
+    clearInterval(titleT); titleT = null; document.title = appTitle();
     if (!on) return;
-    let f = false; titleT = setInterval(() => { f = !f; document.title = f ? "● 호출되었습니다" : "똑!똑! redcap 3번방"; }, 1000);
+    let f = false; titleT = setInterval(() => { f = !f; document.title = f ? "● 호출되었습니다" : appTitle(); }, 1000);
   }
 
   // ---- 렌더: 상태 밴드 ----
@@ -1607,7 +1609,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     } }, "링크 복사");
     right.append(fold("invite", "구성원 초대 방법", "", h("section", { class: "panel" }, h("h2", {}, "구성원 초대 방법"),
       h("div", { class: "inline linkrow" }, linkIn, copyBtn),
-      h("div", { class: "sub" }, "이 링크를 구성원에게 보내면 사용자 화면이 열립니다. 로그인 없이 누구나 열 수 있습니다. 이 관리 화면은 내 구글 계정이나 관리 링크로만 열리니, 관리 링크는 나만 보관하세요."))));
+      h("div", { class: "sub" }, "이 링크를 구성원에게 보내면 사용자 화면이 열립니다. 로그인 없이 누구나 열 수 있습니다. 이 관리 화면은 관리 링크로만 열리니, 관리 링크는 나만 보관하세요."))));
 
     return h("div", { class: "cols" }, left, right);
   }
@@ -1625,7 +1627,9 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
     } catch (_) {}
   }
   function render() {
-    document.body.classList.toggle("exec-mode", !!(S.isExec && S.mode === "exec"));
+    document.body.classList.toggle("exec-mode", isAdminView());
+    $("adminTag").hidden = !isAdminView();
+    if (!titleT) document.title = appTitle();
     renderDoor();
     renderBanner();
     const app = $("app");
