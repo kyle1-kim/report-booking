@@ -3,7 +3,7 @@
  *
  * - 웹앱 실행 권한: "나(소유자)"로 실행, 액세스: "모든 사용자"
  * - 직원은 로그인 없이 사용합니다. 브라우저에는 아무것도 저장하지 않고, 내 예약은 이름 + 비밀번호로 조회·취소합니다.
- * - 관리 화면은 소유자 본인(구글 로그인 상태) 또는 관리 링크(?key=...)로만 열립니다.
+ * - 관리 화면은 관리 링크(?key=...)로만 열립니다. (소유자 계정으로 로그인해도 키가 없으면 직원 화면)
  * - 데이터는 소유자 드라이브의 스프레드시트 한 개에 저장합니다.
  * - 구글 캘린더는 소유자 권한으로 서버에서 직접 읽고 씁니다. 일정 제목은 관리 화면에만 내려갑니다.
  */
@@ -60,11 +60,8 @@ function doGet(e) {
 function execKey_() { return PropertiesService.getScriptProperties().getProperty("EXEC_KEY") || ""; }
 function isOwnerRequest_(key) {
   const k = execKey_();
-  if (k && key && String(key) === k) return true;
-  try {
-    const a = Session.getActiveUser().getEmail(), o = Session.getEffectiveUser().getEmail();
-    return !!a && a === o;
-  } catch (_) { return false; }
+  // 관리 화면은 관리 링크(?key=…)로만 엽니다. 소유자 계정으로 로그인했어도 키가 없으면 직원 화면입니다.
+  return !!(k && key && String(key) === k);
 }
 
 // ---------- 저장소 ----------
