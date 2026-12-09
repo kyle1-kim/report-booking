@@ -399,7 +399,6 @@ select.isel:disabled { opacity: 0.5; cursor: not-allowed; }
 .submitrow.back .btn { animation: sb-grow-btn 0.35s ease both; align-self: center; }
 @keyframes sb-grow-btn { from { width: 300px; max-width: 100%; } to { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .donepill, .submitrow.back .btn { animation: none; } }
-body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: calc(100% - 32px); border-radius: 22px; padding: 11px 20px; text-align: center; box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.35); }
 /* 신청 완료: 하단 바가 좁아지며 체크 표시 */
 .sendbar.done { align-self: center; width: 100%; max-width: 300px; justify-content: center; gap: 10px; padding: 12px 22px; font-size: 15px; font-weight: 700; animation: sb-shrink 0.35s ease both; }
 .sendbar.done .ck { width: 22px; height: 22px; border-radius: 50%; background: #12a150; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex: 0 0 auto; }
@@ -419,7 +418,8 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
 .led { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: 0 0 auto; }
 .led.on { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .notice { background: var(--warn-soft); color: var(--ink); border-radius: var(--r); padding: 12px 14px; font-size: 14px; }
-.toast { position: fixed; left: 50%; top: calc(14px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 11px 16px; border-radius: 8px; font-size: 14px; max-width: calc(100% - 32px); z-index: 20; }
+.toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--ink); color: var(--bg); padding: 11px 20px; border-radius: 22px; font-size: 14px; text-align: center; box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.35); z-index: 20; }
+body.exec-mode .toast { bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
 
 @media (max-width: 880px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
@@ -866,7 +866,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       ok = S.selStart != null && !!S.dur && !!S.kind && rangeFree(date, S.selStart, dur);
     }
 
-    // ③ 세부 내용 (대표 참석자 이름·직급 필수, 외 N명은 드롭다운)
+    // ③ 세부 내용 (대표 참석자 이름 필수, 직급은 선택, 외 N명은 드롭다운)
     const v = (id, d = "") => ($(id) || {}).value ?? d;
     const prev = { t: v("fTitle"), pw: v("fPw"), mail: v("fMail"), name: v("fRepName"), extra: v("fExtra", "0"), urg: !!($("fUrg") || {}).checked, why: v("fWhy") };
     const req = { oninput: () => updateReq() };
@@ -874,7 +874,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       h("div", { class: "sectionlabel full" }, `${n++}. 세부 내용`),
       h("div", { class: "f full" }, h("span", {}, "대표 참석자 ", h("em", { class: "reqm" }, "필수")),
         h("div", { class: "attend" },
-          h("input", { type: "text", id: "fRepName", maxlength: "30", placeholder: "(예시) 홍길동 과장", "aria-label": "대표 참석자 이름과 직급", value: prev.name, ...req }),
+          h("input", { type: "text", id: "fRepName", maxlength: "30", placeholder: "(예시) 홍길동 또는 홍길동 과장", "aria-label": "대표 참석자 이름 (직급은 선택)", value: prev.name, ...req }),
           h("select", { id: "fExtra", "aria-label": "함께 오는 인원" },
             Array.from({ length: 7 }, (_, i) => h("option", { value: String(i), selected: String(i) === String(prev.extra) }, i === 0 ? "혼자" : `외 ${i}명`))))),
       h("label", { class: "f full" }, h("span", {}, "내용 ", h("em", { class: "reqm" }, "필수")), h("input", { type: "text", id: "fTitle", maxlength: "120", placeholder: (KIND_HINT[S.kind] || "예: 논의할 내용") + " (자료 3p)", value: prev.t, ...req })),
@@ -919,7 +919,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   function missingItems() {
     const c = S.reqCtx || {}, val = (id) => (($(id) || {}).value || "").trim();
     return [!S.kind && "용무", !c.nowMode && S.selStart == null && "시작 시간", !S.dur && "소요시간",
-      !val("fRepName") && "대표 참석자", val("fRepName") && val("fRepName").split(/\s+/).length < 2 && "대표 참석자 직급 (이름 뒤에 띄어 쓰기)", !val("fTitle") && "내용", S.pwAuth && val("fPw").length < 4 && "비밀번호 (4자 이상)", val("fMail") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("fMail")) && "메일 주소 형식"].filter(Boolean);
+      !val("fRepName") && "대표 참석자 이름", !val("fTitle") && "내용", S.pwAuth && val("fPw").length < 4 && "비밀번호 (4자 이상)", val("fMail") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val("fMail")) && "메일 주소 형식"].filter(Boolean);
   }
   function updateReq() {
     const btn = $("reqBtn"), hint = $("reqHint"); if (!btn || !hint) return;
@@ -948,7 +948,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       S.sentNo = saved.seq ? seqLabel(saved) : null;
       if (saved.seq) toast(`✓ 신청이 완료되었습니다. ${Number(saved.date.slice(5, 7))}월 ${Number(saved.date.slice(8))}일 ${saved.seq}번째 신청입니다.`, 8000);
       if ($("fPw")) $("fPw").value = "";
-      S.selStart = null; S.kind = null; S.dur = null; $("fTitle").value = ""; $("fUrg").checked = false; // 대표 참석자 이름·직급은 다음 신청을 위해 남겨 둠
+      S.selStart = null; S.kind = null; S.dur = null; $("fTitle").value = ""; $("fUrg").checked = false; // 대표 참석자 이름은 다음 신청을 위해 남겨 둠
       S.sentAt = Date.now(); render();
       setTimeout(render, S.sentNo ? 5050 : 2650); // 완료 표시 후 원래 바로 돌아옴
     } catch (_) {}
