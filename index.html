@@ -1186,6 +1186,7 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
   function setStatus(b, status, extra) {
     return writeBooking(b.uid, b.id, { status, updatedAt: Date.now(), ...(extra || {}) });
   }
+  const doStart = async (b) => { await setStatus(b, "in_progress", { startedAt: Date.now() }); writeExec({ current: { uid: b.uid, id: b.id } }).catch(() => {}); };
   const doDone = async (b) => { await setStatus(b, "done", { endedAt: Date.now() }); writeExec({ current: null }).catch(() => {}); toast(`${nameOf(b.uid)}님 미팅을 종료했습니다.`); nextHint(); };
   // 임원 기준 겹침: 확정 일정·예약 불가 시간·지난 시간 (다른 사람의 '요청'은 막지 않음)
   const CONFIRMED = ["approved", "called", "in_progress"];
@@ -1252,8 +1253,9 @@ body.exec-mode .toast { top: auto; bottom: calc(20px + env(safe-area-inset-botto
       A.push(ok, btn("시간 정해 확정", clash ? "primary" : "", () => { retime.set(bkey(b), { date: b.date, start: b.startM, dur }); render(); }), btn("반려", "danger", () => { pendingReject.add(b.id); render(); }));
       if (clash) A.push(h("span", { class: "meta clash" }, "요청 시간이 확정 일정과 겹칩니다"));
     }
-    // 확정된 미팅: 당일(또는 지난 날)이면 '미팅 종료'로 끝냄 (호출·시작 단계 없음)
-    if (["approved", "called", "in_progress"].includes(b.status) && b.date <= today()) A.push(btn("미팅 종료", "ok", () => doDone(b)));
+    // 확정 → (오늘) 미팅 시작 → 미팅 종료. 지난 날 끝내지 못한 확정 미팅은 바로 종료할 수 있음 (호출 단계 없음)
+    if (["approved", "called"].includes(b.status) && b.date === today()) A.push(btn("미팅 시작", "live", () => doStart(b)));
+    if (b.status === "in_progress" || (["approved", "called"].includes(b.status) && b.date < today())) A.push(btn("미팅 종료", "ok", () => doDone(b)));
     if (b.status === "approved") A.push(btn(b.urgent ? "긴급 해제" : "앞으로 당기기", "", () => setStatus(b, "approved", { urgent: !b.urgent })));
     if (S.mcp && ["approved", "called"].includes(b.status) && b.gcalTried && !b.gcalEventId) A.push(btn("캘린더 다시 등록", "", () => pushEvent(b)));
     if (["approved", "called"].includes(b.status)) A.push(btn("취소", "danger", () => setStatus(b, "cancelled")));
